@@ -1,0 +1,43 @@
+Dispositivo: cpu
+Clases (5): ['diente_de_leon', 'girasol', 'margarita', 'rosa', 'tulipan']
+Imágenes -> train: 2576, val: 547, test: 547
+Modelo: cnn · parámetros entrenables: 422,917
+
+época | train loss train acc | val loss  val acc | cambio
+----------------------------------------------------------------------
+    1 |     1.2588    46.74% |   1.0869   54.30% |   (inicio)  ★ mejor hasta ahora (guardado)
+    2 |     1.1262    53.92% |   0.9725   62.71% | ▲ MEJORA  +8.41 pts  ★ mejor hasta ahora (guardado)
+    3 |     1.0295    59.67% |   0.9327   62.52% | ▼ EMPEORA -0.18 pts
+    4 |     0.9836    62.58% |   0.8962   63.62% | ▲ MEJORA  +1.10 pts  ★ mejor hasta ahora (guardado)
+    5 |     0.9372    64.79% |   0.8615   67.82% | ▲ MEJORA  +4.20 pts  ★ mejor hasta ahora (guardado)
+    6 |     0.9148    65.33% |   0.7860   72.39% | ▲ MEJORA  +4.57 pts  ★ mejor hasta ahora (guardado)
+    7 |     0.8842    66.46% |   0.8175   68.01% | ▼ EMPEORA -4.39 pts
+    8 |     0.8554    67.74% |   0.7320   72.94% | ▲ MEJORA  +4.94 pts  ★ mejor hasta ahora (guardado)
+    9 |     0.8362    68.52% |   0.7295   72.21% | ▼ EMPEORA -0.73 pts
+   10 |     0.8341    68.32% |   0.7761   71.12% | ▼ EMPEORA -1.10 pts
+   11 |     0.8010    70.34% |   0.7841   69.84% | ▼ EMPEORA -1.28 pts
+   12 |     0.7884    70.77% |   0.6812   74.41% | ▲ MEJORA  +4.57 pts  ★ mejor hasta ahora (guardado)
+   13 |     0.7835    70.57% |   0.7661   71.48% | ▼ EMPEORA -2.93 pts
+   14 |     0.7753    70.50% |   0.7549   72.21% | ▲ MEJORA  +0.73 pts
+   15 |     0.7678    71.27% |   0.6836   72.76% | ▲ MEJORA  +0.55 pts
+   16 |     0.7599    71.62% |   0.8140   69.10% | ▼ EMPEORA -3.66 pts
+   17 |     0.6918    75.19% |   0.6005   79.34% | ▲ MEJORA  +10.24 pts  ★ mejor hasta ahora (guardado)
+   18 |     0.6791    74.42% |   0.6067   79.71% | ▲ MEJORA  +0.37 pts  ★ mejor hasta ahora (guardado)
+   19 |     0.6774    73.87% |   0.6364   78.06% | ▼ EMPEORA -1.65 pts
+   20 |     0.6367    76.40% |   0.6686   78.43% | ▲ MEJORA  +0.37 pts
+   21 |     0.6648    75.19% |   0.5742   79.89% | ▲ MEJORA  +1.46 pts  ★ mejor hasta ahora (guardado)
+   22 |     0.6408    76.67% |   0.5808   79.34% | ▼ EMPEORA -0.55 pts
+   23 |     0.6349    75.93% |   0.6150   78.61% | ▼ EMPEORA -0.73 pts
+   24 |     0.6077    77.87% |   0.5836   80.99% | ▲ MEJORA  +2.38 pts  ★ mejor hasta ahora (guardado)
+   25 |     0.6273    75.66% |   0.6148   78.24% | ▼ EMPEORA -2.74 pts
+   26 |     0.5756    78.49% |   0.5321   81.17% | ▲ MEJORA  +2.93 pts  ★ mejor hasta ahora (guardado)
+   27 |     0.5605    78.92% |   0.5514   82.45% | ▲ MEJORA  +1.28 pts  ★ mejor hasta ahora (guardado)
+   28 |     0.5617    79.15% |   0.5352   81.90% | ▼ EMPEORA -0.55 pts
+   29 |     0.5322    80.16% |   0.5122   81.54% | ▼ EMPEORA -0.37 pts
+   30 |     0.5471    79.58% |   0.5505   81.35% | ▼ EMPEORA -0.18 pts
+
+Mejor época: 27 con 82.45% de accuracy en validación
+
+TEST -> loss 0.6542 · accuracy 76.42%   (26.0 min)
+
+Gráficas y modelo guardados en: /home/user/ia_image_detection/resultados/cnn

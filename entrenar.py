@@ -1,28 +1,96 @@
 """
 Entrena una red neuronal convolucional que reconoce imágenes de flores.
 
-Uso rápido:
-    python entrenar.py                      # CNN propia desde cero
-    python entrenar.py --modelo resnet18    # Transfer learning con ResNet18
-    python entrenar.py --epocas 30 --lr 5e-4
+CÓMO SE USA
+    1. Cambia las variables de la sección CONFIGURACIÓN (justo debajo).
+    2. Ejecuta:  python entrenar.py
+    3. Mira los resultados en  resultados/<fecha>_<modelo>_<nombre>/
 
-Durante el entrenamiento se actualiza, en cada época, la imagen
-    resultados/<modelo>/curvas_entrenamiento.png
-con las curvas de loss y accuracy y un gráfico que marca en verde las épocas
-en las que la red MEJORA en validación y en rojo las que EMPEORA.
+También se puede cambiar cualquier variable desde la terminal sin editar el
+archivo (el nombre de la opción es el de la variable en minúsculas y con guiones):
+    python entrenar.py --epocas 10 --learning-rate 5e-4 --dropout 0.2
+    python entrenar.py --modelo resnet18 --tamano-imagen 160 --nombre-experimento resnet
 
-Al terminar se generan además:
-    matriz_confusion.png   - qué clases confunde la red (conjunto de test)
-    predicciones.png       - ejemplos de test con la predicción
-    historial.csv          - métricas de cada época
-    mejor_modelo.pt        - pesos de la mejor época (para predecir.py)
+CADA EJECUCIÓN SE GUARDA EN SU PROPIA CARPETA (nunca se sobrescribe otra):
+    resultados/
+    ├── experimentos.csv         una fila por experimento: configuración y resultados
+    ├── comparativa.png          compara todos los experimentos entre sí
+    └── 2026-12-09_15-24-00_cnn_<nombre>/
+        ├── config.json              configuración usada y resultados
+        ├── registro.txt             lo que se mostró en la terminal
+        ├── curvas_entrenamiento.png se actualiza al terminar cada época
+        ├── historial.csv            métricas de cada época (se actualiza cada época)
+        ├── matriz_confusion.png     qué clases confunde la red (test)
+        ├── predicciones.png         ejemplos de test con la predicción
+        └── mejor_modelo.pt          pesos de la mejor época (para predecir.py)
+
+Si paras el entrenamiento con Ctrl+C, se evalúa y se guarda la mejor época
+conseguida hasta ese momento.
 """
+
+# ==========================================================================
+#  CONFIGURACIÓN DEL ENTRENAMIENTO  ·  cambia estos valores y ejecuta el script
+# ==========================================================================
+
+# --- Experimento
+NOMBRE_EXPERIMENTO = ""           # etiqueta para reconocerlo, p. ej. "dropout_02" ("" = sin etiqueta)
+
+# --- Datos
+CARPETA_DATOS = "mi_dataset"      # carpeta con train/ val/ test/
+TAMANO_IMAGEN = 128               # lado en píxeles (cnn: 64-160 · resnet18: 160-224)
+AUMENTO_DATOS = True              # data augmentation en entrenamiento (True / False)
+
+# --- Modelo
+MODELO = "cnn"                    # "cnn" (desde cero) o "resnet18" (transfer learning)
+FILTROS = [32, 64, 128, 256]      # solo cnn: filtros de cada bloque conv (añade o quita bloques)
+NEURONAS_DENSA = 128              # solo cnn: neuronas de la capa densa oculta
+DROPOUT = 0.4                     # probabilidad de dropout (0 = sin dropout)
+CAPAS_ENTRENABLES_RESNET = "layer4"  # solo resnet18: "fc" (solo la cabeza), "layer4" o "todo"
+
+# --- Entrenamiento
+EPOCAS = 30
+BATCH = 32                        # imágenes por lote
+LEARNING_RATE = 1e-3
+OPTIMIZADOR = "adam"              # "adam", "adamw" o "sgd"
+WEIGHT_DECAY = 1e-4               # regularización L2 (0 = desactivada)
+PACIENCIA = 8                     # parada temprana: épocas sin mejorar (0 = desactivada)
+REDUCIR_LR = True                 # divide el LR entre 2 si la val loss no baja en 3 épocas
+SEMILLA = 42                      # misma semilla = resultados repetibles
+WORKERS = 2                       # procesos que cargan imágenes (0 si da problemas en Windows)
+
+# --- Resultados
+CARPETA_RESULTADOS = "resultados"
+
+# --- Varios experimentos seguidos (opcional)
+# Si esta lista no está vacía, se entrena un modelo por cada elemento. Cada
+# elemento solo indica lo que cambia respecto a la configuración de arriba.
+# Al terminar, mira resultados/comparativa.png y resultados/experimentos.csv.
+PROBAR_VARIAS = [
+    # {"NOMBRE_EXPERIMENTO": "lr_alto",    "LEARNING_RATE": 3e-3},
+    # {"NOMBRE_EXPERIMENTO": "lr_bajo",    "LEARNING_RATE": 3e-4},
+    # {"NOMBRE_EXPERIMENTO": "sin_dropout", "DROPOUT": 0.0},
+    # {"NOMBRE_EXPERIMENTO": "sin_aumento", "AUMENTO_DATOS": False},
+    # {"NOMBRE_EXPERIMENTO": "red_pequena", "FILTROS": [16, 32, 64]},
+]
+
+# ==========================================================================
+#  A partir de aquí no hace falta tocar nada
+# ==========================================================================
+
+CLAVES_CONFIG = [
+    "NOMBRE_EXPERIMENTO", "CARPETA_DATOS", "TAMANO_IMAGEN", "AUMENTO_DATOS",
+    "MODELO", "FILTROS", "NEURONAS_DENSA", "DROPOUT", "CAPAS_ENTRENABLES_RESNET",
+    "EPOCAS", "BATCH", "LEARNING_RATE", "OPTIMIZADOR", "WEIGHT_DECAY", "PACIENCIA",
+    "REDUCIR_LR", "SEMILLA", "WORKERS", "CARPETA_RESULTADOS",
+]
 
 import argparse
 import csv
 import json
 import random
+import re
 import time
+from datetime import datetime
 from pathlib import Path
 
 import matplotlib
@@ -47,6 +115,38 @@ C_EMPEORA = "#dc3c3d" # rojo
 C_TEXTO = "#191919"
 C_SECUNDARIO = "#666666"
 C_REJILLA = "#e6e6e6"
+# Un color por experimento en la gráfica comparativa (orden fijo, máx. 8)
+C_SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600",
+            "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
+
+COLUMNAS_EXPERIMENTOS = [
+    "fecha", "carpeta", "nombre", "modelo", "tamano_imagen", "aumento_datos", "filtros",
+    "neuronas_densa", "dropout", "capas_resnet", "epocas", "epocas_hechas", "batch",
+    "learning_rate", "optimizador", "weight_decay", "paciencia", "reducir_lr", "semilla",
+    "mejor_epoca", "mejor_val_acc", "test_acc", "test_loss", "minutos", "estado",
+]
+
+
+def config_por_defecto():
+    """Diccionario con las variables de la sección CONFIGURACIÓN."""
+    return {k: (list(globals()[k]) if isinstance(globals()[k], list) else globals()[k])
+            for k in CLAVES_CONFIG}
+
+
+def completar_config(config):
+    """Rellena con los valores por defecto las claves que falten y valida."""
+    cfg = config_por_defecto()
+    desconocidas = set(config) - set(cfg)
+    if desconocidas:
+        raise ValueError(f"Variables de configuración desconocidas: {sorted(desconocidas)}")
+    cfg.update(config)
+    if cfg["MODELO"] not in ("cnn", "resnet18"):
+        raise ValueError('MODELO debe ser "cnn" o "resnet18"')
+    if cfg["OPTIMIZADOR"] not in ("adam", "adamw", "sgd"):
+        raise ValueError('OPTIMIZADOR debe ser "adam", "adamw" o "sgd"')
+    if cfg["CAPAS_ENTRENABLES_RESNET"] not in ("fc", "layer4", "todo"):
+        raise ValueError('CAPAS_ENTRENABLES_RESNET debe ser "fc", "layer4" o "todo"')
+    return cfg
 
 
 # --------------------------------------------------------------------------
@@ -96,9 +196,10 @@ def cargar_datos(carpeta, tam, batch, aumento=True, workers=2):
 # 2. Modelos
 # --------------------------------------------------------------------------
 class CNNPropia(nn.Module):
-    """CNN desde cero: 4 bloques Conv-BatchNorm-ReLU-MaxPool + clasificador."""
+    """CNN desde cero: un bloque Conv-BatchNorm-ReLU-MaxPool por cada valor de
+    `filtros` (cada bloque divide el tamaño de la imagen entre 2) + clasificador."""
 
-    def __init__(self, num_clases, dropout=0.4):
+    def __init__(self, num_clases, filtros=(32, 64, 128, 256), neuronas_densa=128, dropout=0.4):
         super().__init__()
 
         def bloque(entrada, salida):
@@ -109,54 +210,74 @@ class CNNPropia(nn.Module):
                 nn.MaxPool2d(2),
             )
 
+        canales = [3] + list(filtros)
         self.features = nn.Sequential(
-            bloque(3, 32),     # 128 -> 64
-            bloque(32, 64),    # 64 -> 32
-            bloque(64, 128),   # 32 -> 16
-            bloque(128, 256),  # 16 -> 8
+            *[bloque(canales[i], canales[i + 1]) for i in range(len(filtros))],
             nn.AdaptiveAvgPool2d(1),
         )
         self.classifier = nn.Sequential(
             nn.Flatten(),
             nn.Dropout(dropout),
-            nn.Linear(256, 128),
+            nn.Linear(canales[-1], neuronas_densa),
             nn.ReLU(),
             nn.Dropout(dropout),
-            nn.Linear(128, num_clases),
+            nn.Linear(neuronas_densa, num_clases),
         )
 
     def forward(self, x):
         return self.classifier(self.features(x))
 
 
-def crear_modelo(nombre, num_clases, preentrenado=True):
-    if nombre == "cnn":
-        return CNNPropia(num_clases)
-    if nombre == "resnet18":
-        pesos = models.ResNet18_Weights.DEFAULT if preentrenado else None
-        modelo = models.resnet18(weights=pesos)
-        # Congelamos todo y solo entrenamos el último bloque (layer4) y la nueva cabeza.
-        for p in modelo.parameters():
-            p.requires_grad = False
-        for p in modelo.layer4.parameters():
-            p.requires_grad = True
-        modelo.fc = nn.Linear(modelo.fc.in_features, num_clases)
-        return modelo
-    raise ValueError(f"Modelo desconocido: {nombre}")
+def crear_modelo(cfg, num_clases, preentrenado=True):
+    if cfg["MODELO"] == "cnn":
+        return CNNPropia(num_clases, cfg["FILTROS"], cfg["NEURONAS_DENSA"], cfg["DROPOUT"])
+
+    pesos = models.ResNet18_Weights.DEFAULT if preentrenado else None
+    modelo = models.resnet18(weights=pesos)
+    capas = cfg["CAPAS_ENTRENABLES_RESNET"]
+    for nombre, p in modelo.named_parameters():
+        p.requires_grad = capas == "todo" or (capas == "layer4" and nombre.startswith("layer4"))
+    # Nueva cabeza (siempre entrenable). Con dropout opcional antes de la capa final.
+    modelo.fc = nn.Sequential(nn.Dropout(cfg["DROPOUT"]),
+                              nn.Linear(modelo.fc.in_features, num_clases))
+    return modelo
 
 
-def crear_optimizador(modelo, nombre, lr):
-    if nombre == "resnet18":
-        return torch.optim.Adam([
-            {"params": modelo.layer4.parameters(), "lr": lr / 10},
-            {"params": modelo.fc.parameters(), "lr": lr},
-        ])
-    return torch.optim.Adam(modelo.parameters(), lr=lr, weight_decay=1e-4)
+def crear_optimizador(modelo, cfg):
+    lr, wd = cfg["LEARNING_RATE"], cfg["WEIGHT_DECAY"]
+    if cfg["MODELO"] == "resnet18":
+        # La parte preentrenada aprende 10 veces más despacio que la cabeza nueva.
+        cabeza = list(modelo.fc.parameters())
+        ids = {id(p) for p in cabeza}
+        backbone = [p for p in modelo.parameters() if p.requires_grad and id(p) not in ids]
+        grupos = [{"params": cabeza, "lr": lr}]
+        if backbone:
+            grupos.insert(0, {"params": backbone, "lr": lr / 10})
+    else:
+        grupos = [{"params": modelo.parameters(), "lr": lr}]
+
+    if cfg["OPTIMIZADOR"] == "sgd":
+        return torch.optim.SGD(grupos, lr=lr, momentum=0.9, weight_decay=wd)
+    if cfg["OPTIMIZADOR"] == "adamw":
+        return torch.optim.AdamW(grupos, lr=lr, weight_decay=wd)
+    return torch.optim.Adam(grupos, lr=lr, weight_decay=wd)
 
 
 # --------------------------------------------------------------------------
 # 3. Entrenamiento
 # --------------------------------------------------------------------------
+class Registro:
+    """Muestra los mensajes en pantalla y los guarda también en registro.txt."""
+
+    def __init__(self, ruta):
+        self.ruta = Path(ruta)
+
+    def __call__(self, texto=""):
+        print(texto, flush=True)
+        with open(self.ruta, "a", encoding="utf-8") as f:
+            f.write(texto + "\n")
+
+
 def ejecutar_epoca(modelo, loader, criterio, device, optimizador=None):
     """Una pasada completa. Si hay optimizador entrena; si no, solo evalúa."""
     entrenando = optimizador is not None
@@ -177,67 +298,81 @@ def ejecutar_epoca(modelo, loader, criterio, device, optimizador=None):
     return perdida_total / total, 100.0 * aciertos / total
 
 
-def entrenar(modelo, train_dl, val_dl, device, epocas, lr, nombre_modelo,
-             carpeta_salida, paciencia=8, al_terminar_epoca=None):
+def entrenar(modelo, train_dl, val_dl, device, cfg, carpeta, log=print, al_terminar_epoca=None):
+    """Bucle de entrenamiento. Guarda los pesos de la mejor época en validación.
+
+    Devuelve (historial, mejor_epoca, interrumpido)."""
+    carpeta = Path(carpeta)
     criterio = nn.CrossEntropyLoss()
-    optimizador = crear_optimizador(modelo, nombre_modelo, lr)
-    # Si la val loss deja de bajar, se reduce el learning rate a la mitad.
-    planificador = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizador, factor=0.5, patience=3)
+    optimizador = crear_optimizador(modelo, cfg)
+    planificador = (torch.optim.lr_scheduler.ReduceLROnPlateau(optimizador, factor=0.5, patience=3)
+                    if cfg["REDUCIR_LR"] else None)
 
     historial = {k: [] for k in ("train_loss", "val_loss", "train_acc", "val_acc", "lr", "segundos")}
     mejor_acc, mejor_epoca, sin_mejorar = -1.0, 0, 0
-    ruta_modelo = Path(carpeta_salida) / "mejor_modelo.pt"
+    ruta_modelo = carpeta / "mejor_modelo.pt"
+    titulo = f"Entrenamiento · {carpeta.name}"
+    interrumpido = False
 
-    print(f"\n{'época':>5} | {'train loss':>10} {'train acc':>9} | {'val loss':>8} {'val acc':>8} | cambio")
-    print("-" * 70)
-    for epoca in range(1, epocas + 1):
-        t0 = time.time()
-        tr_loss, tr_acc = ejecutar_epoca(modelo, train_dl, criterio, device, optimizador)
-        va_loss, va_acc = ejecutar_epoca(modelo, val_dl, criterio, device)
-        planificador.step(va_loss)
+    log(f"\n{'época':>5} | {'train loss':>10} {'train acc':>9} | {'val loss':>8} {'val acc':>8} | cambio")
+    log("-" * 70)
+    try:
+        for epoca in range(1, cfg["EPOCAS"] + 1):
+            t0 = time.time()
+            tr_loss, tr_acc = ejecutar_epoca(modelo, train_dl, criterio, device, optimizador)
+            va_loss, va_acc = ejecutar_epoca(modelo, val_dl, criterio, device)
+            if planificador:
+                planificador.step(va_loss)
 
-        historial["train_loss"].append(tr_loss)
-        historial["val_loss"].append(va_loss)
-        historial["train_acc"].append(tr_acc)
-        historial["val_acc"].append(va_acc)
-        historial["lr"].append(optimizador.param_groups[-1]["lr"])
-        historial["segundos"].append(time.time() - t0)
+            historial["train_loss"].append(tr_loss)
+            historial["val_loss"].append(va_loss)
+            historial["train_acc"].append(tr_acc)
+            historial["val_acc"].append(va_acc)
+            historial["lr"].append(optimizador.param_groups[-1]["lr"])
+            historial["segundos"].append(time.time() - t0)
 
-        if epoca == 1:
-            cambio = "  (inicio)"
-        else:
-            delta = va_acc - historial["val_acc"][-2]
-            cambio = f"{'▲ MEJORA ' if delta > 0 else '▼ EMPEORA' if delta < 0 else '= IGUAL  '} {delta:+.2f} pts"
+            if epoca == 1:
+                cambio = "  (inicio)"
+            else:
+                delta = va_acc - historial["val_acc"][-2]
+                cambio = (f"{'▲ MEJORA ' if delta > 0 else '▼ EMPEORA' if delta < 0 else '= IGUAL  '}"
+                          f" {delta:+.2f} pts")
 
-        if va_acc > mejor_acc:
-            mejor_acc, mejor_epoca, sin_mejorar = va_acc, epoca, 0
-            torch.save(modelo.state_dict(), ruta_modelo)
-            cambio += "  ★ mejor hasta ahora (guardado)"
-        else:
-            sin_mejorar += 1
+            if va_acc > mejor_acc:
+                mejor_acc, mejor_epoca, sin_mejorar = va_acc, epoca, 0
+                torch.save(modelo.state_dict(), ruta_modelo)
+                cambio += "  ★ mejor hasta ahora (guardado)"
+            else:
+                sin_mejorar += 1
 
-        print(f"{epoca:>5} | {tr_loss:>10.4f} {tr_acc:>8.2f}% | {va_loss:>8.4f} {va_acc:>7.2f}% | {cambio}", flush=True)
+            log(f"{epoca:>5} | {tr_loss:>10.4f} {tr_acc:>8.2f}% | {va_loss:>8.4f} {va_acc:>7.2f}% | {cambio}")
 
-        graficar_curvas(historial, Path(carpeta_salida) / "curvas_entrenamiento.png",
-                        titulo=f"Entrenamiento ({nombre_modelo})")
-        if al_terminar_epoca:
-            al_terminar_epoca(historial)
+            # Se guarda todo en cada época para poder seguirlo (y no perderlo si se corta)
+            graficar_curvas(historial, carpeta / "curvas_entrenamiento.png", titulo=titulo)
+            guardar_historial(historial, carpeta / "historial.csv")
+            if al_terminar_epoca:
+                al_terminar_epoca(historial)
 
-        if paciencia and sin_mejorar >= paciencia:
-            print(f"\nParada temprana: {paciencia} épocas seguidas sin mejorar en validación.")
-            break
+            if cfg["PACIENCIA"] and sin_mejorar >= cfg["PACIENCIA"]:
+                log(f"\nParada temprana: {cfg['PACIENCIA']} épocas seguidas sin mejorar en validación.")
+                break
+    except KeyboardInterrupt:
+        interrumpido = True
+        log("\nEntrenamiento interrumpido (Ctrl+C). Se guarda la mejor época conseguida.")
 
-    print(f"\nMejor época: {mejor_epoca} con {mejor_acc:.2f}% de accuracy en validación")
+    if mejor_epoca == 0:
+        raise RuntimeError("No se completó ninguna época: no hay resultados que guardar.")
+    log(f"\nMejor época: {mejor_epoca} con {mejor_acc:.2f}% de accuracy en validación")
     modelo.load_state_dict(torch.load(ruta_modelo, map_location=device))
-    return historial, mejor_epoca
+    return historial, mejor_epoca, interrumpido
 
 
 # --------------------------------------------------------------------------
 # 4. Gráficas
 # --------------------------------------------------------------------------
-def _estilo(ax, titulo, ylabel):
+def _estilo(ax, titulo, ylabel, xlabel="Época"):
     ax.set_title(titulo, loc="left", fontsize=12, color=C_TEXTO, fontweight="bold")
-    ax.set_xlabel("Época", color=C_SECUNDARIO)
+    ax.set_xlabel(xlabel, color=C_SECUNDARIO)
     ax.set_ylabel(ylabel, color=C_SECUNDARIO)
     ax.grid(True, color=C_REJILLA, linewidth=0.8)
     ax.set_axisbelow(True)
@@ -390,8 +525,119 @@ def guardar_historial(historial, ruta):
             w.writerow([i + 1] + [round(historial[k][i], 5) for k in claves])
 
 
+def leer_historial(ruta):
+    with open(ruta, newline="") as f:
+        filas = list(csv.DictReader(f))
+    return {k: [float(fila[k]) for fila in filas] for k in filas[0] if k != "epoca"} if filas else {}
+
+
 # --------------------------------------------------------------------------
-# 5. Programa principal
+# 5. Registro y comparación de experimentos
+# --------------------------------------------------------------------------
+def leer_experimentos(carpeta_resultados):
+    ruta = Path(carpeta_resultados) / "experimentos.csv"
+    if not ruta.exists():
+        return []
+    with open(ruta, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def anadir_experimento(carpeta_resultados, fila):
+    ruta = Path(carpeta_resultados) / "experimentos.csv"
+    nuevo = not ruta.exists()
+    with open(ruta, "a", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=COLUMNAS_EXPERIMENTOS)
+        if nuevo:
+            w.writeheader()
+        w.writerow({k: fila.get(k, "") for k in COLUMNAS_EXPERIMENTOS})
+
+
+def _etiqueta(exp):
+    """Nombre corto de un experimento para las gráficas."""
+    hora = exp["fecha"][5:16].replace("T", " ")  # MM-DD HH:MM
+    return f"{exp['nombre'] or exp['modelo']} ({hora})"
+
+
+def graficar_comparativa(carpeta_resultados, ruta=None, max_lineas=8, max_barras=15):
+    """Compara experimentos: curvas de val accuracy de los más recientes y
+    accuracy en test de todos (ordenados de mejor a peor)."""
+    carpeta_resultados = Path(carpeta_resultados)
+    exps = [e for e in leer_experimentos(carpeta_resultados) if e.get("test_acc")]
+    if not exps:
+        return None
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(17, max(5, 0.42 * min(len(exps), max_barras) + 2)),
+                                   gridspec_kw={"width_ratios": [1.3, 1]})
+
+    # Cada experimento conserva el mismo color en los dos paneles
+    recientes = exps[-max_lineas:]
+    color_de = {e["carpeta"]: c for c, e in zip(C_SERIES, recientes)}
+
+    # --- Curvas de validación de los últimos experimentos
+    for exp in recientes:
+        ruta_h = carpeta_resultados / exp["carpeta"] / "historial.csv"
+        if not ruta_h.exists():
+            continue
+        color = color_de[exp["carpeta"]]
+        va = leer_historial(ruta_h).get("val_acc", [])
+        ax1.plot(range(1, len(va) + 1), va, "-", color=color, lw=2, label=_etiqueta(exp))
+        mejor = int(np.argmax(va))
+        ax1.plot(mejor + 1, va[mejor], "o", color=color, ms=8,
+                 markeredgecolor="white", markeredgewidth=2)
+    titulo1 = "Accuracy en validación por época (● = mejor época)"
+    if len(exps) > max_lineas:
+        titulo1 += f" · últimos {max_lineas}"
+    _estilo(ax1, titulo1, "Accuracy (%)")
+    ax1.legend(frameon=True, facecolor="white", edgecolor="none", framealpha=0.9,
+               fontsize=9, loc="best")
+
+    # --- Ranking por accuracy en test
+    orden = sorted(exps, key=lambda e: float(e["test_acc"]), reverse=True)[:max_barras]
+    orden = orden[::-1]  # el mejor arriba
+    valores = [float(e["test_acc"]) for e in orden]
+    colores = [color_de.get(e["carpeta"], "#b5b5b5") for e in orden]
+    barras = ax2.barh(range(len(valores)), valores, color=colores, height=0.65)
+    for b, v, e in zip(barras, valores, orden):
+        texto = f"{v:.1f}%" + ("   ★ mejor" if e is orden[-1] else "")
+        ax2.annotate(texto, (v, b.get_y() + b.get_height() / 2), textcoords="offset points",
+                     xytext=(5, 0), va="center", fontsize=9, color=C_TEXTO,
+                     fontweight="bold" if e is orden[-1] else "normal")
+    ax2.set_yticks(range(len(orden)), [_etiqueta(e) for e in orden], fontsize=9)
+    titulo2 = "Accuracy en test (ranking)"
+    if len(exps) > max_lineas:
+        titulo2 += " · gris = fuera de la gráfica izquierda"
+    _estilo(ax2, titulo2, "", xlabel="Accuracy (%)")
+    ax2.set_xlim(0, 120)
+    ax2.set_xticks(range(0, 101, 20))
+    ax2.grid(False, axis="y")
+
+    fig.suptitle(f"Comparativa de {len(exps)} experimento(s)", fontsize=14, color=C_TEXTO,
+                 x=0.01, ha="left")
+    fig.tight_layout()
+    if ruta:
+        fig.savefig(ruta, dpi=120)
+        plt.close(fig)
+    return fig
+
+
+def tabla_experimentos(carpeta_resultados, n=15):
+    """Texto con los experimentos ordenados por accuracy en test."""
+    exps = [e for e in leer_experimentos(carpeta_resultados) if e.get("test_acc")]
+    if not exps:
+        return "Todavía no hay experimentos."
+    exps.sort(key=lambda e: float(e["test_acc"]), reverse=True)
+    lineas = [f"{'#':>2}  {'test acc':>8}  {'val acc':>7}  {'épocas':>6}  {'lr':>8}  "
+              f"{'dropout':>7}  {'aum.':>4}  experimento"]
+    for i, e in enumerate(exps[:n], 1):
+        lineas.append(f"{i:>2}  {float(e['test_acc']):>7.2f}%  {float(e['mejor_val_acc']):>6.2f}%  "
+                      f"{e['epocas_hechas']:>6}  {float(e['learning_rate']):>8.0e}  "
+                      f"{float(e['dropout']):>7.2f}  {'sí' if e['aumento_datos'] == 'True' else 'no':>4}  "
+                      f"{e['carpeta']}")
+    return "\n".join(lineas)
+
+
+# --------------------------------------------------------------------------
+# 6. Un experimento completo
 # --------------------------------------------------------------------------
 def fijar_semilla(seed):
     random.seed(seed)
@@ -399,61 +645,146 @@ def fijar_semilla(seed):
     torch.manual_seed(seed)
 
 
-def main():
-    p = argparse.ArgumentParser(description="Entrena una CNN para clasificar imágenes.")
-    p.add_argument("--modelo", choices=["cnn", "resnet18"], default="cnn")
-    p.add_argument("--datos", default="mi_dataset", help="Carpeta con train/ val/ test/")
-    p.add_argument("--salida", default="resultados")
-    p.add_argument("--epocas", type=int, default=25)
-    p.add_argument("--lr", type=float, default=1e-3)
-    p.add_argument("--batch", type=int, default=32)
-    p.add_argument("--tam", type=int, default=None,
-                   help="Tamaño de entrada (por defecto 128 para cnn, 160 para resnet18)")
-    p.add_argument("--paciencia", type=int, default=8,
-                   help="Épocas sin mejorar antes de parar (0 = desactivado)")
-    p.add_argument("--sin-aumento", action="store_true", help="Desactiva data augmentation")
-    p.add_argument("--workers", type=int, default=2)
-    p.add_argument("--seed", type=int, default=42)
-    args = p.parse_args()
+def crear_carpeta_experimento(cfg):
+    fecha = datetime.now()
+    nombre = f"{fecha:%Y-%m-%d_%H-%M-%S}_{cfg['MODELO']}"
+    if cfg["NOMBRE_EXPERIMENTO"]:
+        nombre += "_" + re.sub(r"[^\w\-]+", "_", cfg["NOMBRE_EXPERIMENTO"]).strip("_")
+    carpeta = Path(cfg["CARPETA_RESULTADOS"]) / nombre
+    carpeta.mkdir(parents=True, exist_ok=False)
+    return carpeta, fecha
 
-    fijar_semilla(args.seed)
-    tam = args.tam or (128 if args.modelo == "cnn" else 160)
+
+def ejecutar_experimento(config=None, al_terminar_epoca=None):
+    """Entrena, evalúa y guarda todo en una carpeta nueva. Devuelve un resumen."""
+    cfg = completar_config(config or {})
+    fijar_semilla(cfg["SEMILLA"])
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    salida = Path(args.salida) / args.modelo
-    salida.mkdir(parents=True, exist_ok=True)
+    carpeta, fecha = crear_carpeta_experimento(cfg)
+    log = Registro(carpeta / "registro.txt")
 
     train_dl, val_dl, test_dl, clases = cargar_datos(
-        args.datos, tam, args.batch, aumento=not args.sin_aumento, workers=args.workers)
-    print(f"Dispositivo: {device}")
-    print(f"Clases ({len(clases)}): {clases}")
-    print(f"Imágenes -> train: {len(train_dl.dataset)}, val: {len(val_dl.dataset)}, "
-          f"test: {len(test_dl.dataset)}")
-
-    modelo = crear_modelo(args.modelo, len(clases)).to(device)
+        cfg["CARPETA_DATOS"], cfg["TAMANO_IMAGEN"], cfg["BATCH"],
+        aumento=cfg["AUMENTO_DATOS"], workers=cfg["WORKERS"])
+    modelo = crear_modelo(cfg, len(clases)).to(device)
     entrenables = sum(p.numel() for p in modelo.parameters() if p.requires_grad)
-    print(f"Modelo: {args.modelo} · parámetros entrenables: {entrenables:,}")
+
+    log("=" * 70)
+    log(f"EXPERIMENTO: {carpeta.name}")
+    log("=" * 70)
+    for k in CLAVES_CONFIG:
+        log(f"  {k:<26}{cfg[k]}")
+    log(f"\nDispositivo: {device}")
+    log(f"Clases ({len(clases)}): {clases}")
+    log(f"Imágenes -> train: {len(train_dl.dataset)}, val: {len(val_dl.dataset)}, "
+        f"test: {len(test_dl.dataset)}")
+    log(f"Parámetros entrenables: {entrenables:,}")
+
+    resumen = {"carpeta": carpeta.name, "fecha": fecha.isoformat(timespec="seconds"),
+               "dispositivo": str(device), "clases": clases, "estado": "en curso",
+               "config": cfg}
+    ruta_config = carpeta / "config.json"
+    ruta_config.write_text(json.dumps(resumen, indent=2, ensure_ascii=False), encoding="utf-8")
 
     t0 = time.time()
-    historial, mejor_epoca = entrenar(modelo, train_dl, val_dl, device, args.epocas, args.lr,
-                                      args.modelo, salida, paciencia=args.paciencia)
+    historial, mejor_epoca, interrumpido = entrenar(
+        modelo, train_dl, val_dl, device, cfg, carpeta, log=log, al_terminar_epoca=al_terminar_epoca)
     minutos = (time.time() - t0) / 60
 
     # Evaluación final en test con la mejor época
     test_loss, test_acc = ejecutar_epoca(modelo, test_dl, nn.CrossEntropyLoss(), device)
-    print(f"\nTEST -> loss {test_loss:.4f} · accuracy {test_acc:.2f}%   ({minutos:.1f} min)")
+    log(f"\nTEST -> loss {test_loss:.4f} · accuracy {test_acc:.2f}%   ({minutos:.1f} min)")
 
     preds, reales = predecir_todo(modelo, test_dl, device)
-    graficar_matriz_confusion(preds, reales, clases, salida / "matriz_confusion.png")
-    graficar_predicciones(modelo, test_dl, clases, device, salida / "predicciones.png")
-    guardar_historial(historial, salida / "historial.csv")
+    graficar_matriz_confusion(preds, reales, clases, carpeta / "matriz_confusion.png")
+    graficar_predicciones(modelo, test_dl, clases, device, carpeta / "predicciones.png")
 
-    with open(salida / "config.json", "w") as f:
-        json.dump({"modelo": args.modelo, "tam": tam, "clases": clases,
-                   "mejor_epoca": mejor_epoca, "test_acc": round(test_acc, 2),
-                   "test_loss": round(test_loss, 4), "minutos": round(minutos, 1),
-                   "args": vars(args)}, f, indent=2, ensure_ascii=False)
+    resumen.update({
+        "estado": "interrumpido" if interrumpido else "completado",
+        "epocas_hechas": len(historial["val_acc"]),
+        "mejor_epoca": mejor_epoca,
+        "mejor_val_acc": round(max(historial["val_acc"]), 2),
+        "test_acc": round(test_acc, 2),
+        "test_loss": round(test_loss, 4),
+        "minutos": round(minutos, 1),
+        "parametros_entrenables": entrenables,
+    })
+    ruta_config.write_text(json.dumps(resumen, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    print(f"\nGráficas y modelo guardados en: {salida.resolve()}")
+    anadir_experimento(cfg["CARPETA_RESULTADOS"], {
+        "fecha": resumen["fecha"], "carpeta": carpeta.name, "nombre": cfg["NOMBRE_EXPERIMENTO"],
+        "modelo": cfg["MODELO"], "tamano_imagen": cfg["TAMANO_IMAGEN"],
+        "aumento_datos": cfg["AUMENTO_DATOS"],
+        "filtros": "-".join(map(str, cfg["FILTROS"])) if cfg["MODELO"] == "cnn" else "",
+        "neuronas_densa": cfg["NEURONAS_DENSA"] if cfg["MODELO"] == "cnn" else "",
+        "dropout": cfg["DROPOUT"],
+        "capas_resnet": cfg["CAPAS_ENTRENABLES_RESNET"] if cfg["MODELO"] == "resnet18" else "",
+        "epocas": cfg["EPOCAS"], "epocas_hechas": resumen["epocas_hechas"], "batch": cfg["BATCH"],
+        "learning_rate": cfg["LEARNING_RATE"], "optimizador": cfg["OPTIMIZADOR"],
+        "weight_decay": cfg["WEIGHT_DECAY"], "paciencia": cfg["PACIENCIA"],
+        "reducir_lr": cfg["REDUCIR_LR"], "semilla": cfg["SEMILLA"],
+        "mejor_epoca": mejor_epoca, "mejor_val_acc": resumen["mejor_val_acc"],
+        "test_acc": resumen["test_acc"], "test_loss": resumen["test_loss"],
+        "minutos": resumen["minutos"], "estado": resumen["estado"],
+    })
+    graficar_comparativa(cfg["CARPETA_RESULTADOS"], Path(cfg["CARPETA_RESULTADOS"]) / "comparativa.png")
+
+    log(f"\nResultados guardados en: {carpeta.resolve()}")
+    resumen.update(modelo=modelo, historial=historial, interrumpido=interrumpido)
+    return resumen
+
+
+# --------------------------------------------------------------------------
+# 7. Programa principal
+# --------------------------------------------------------------------------
+def _a_bool(texto):
+    if texto.lower() in ("true", "1", "si", "sí", "yes"):
+        return True
+    if texto.lower() in ("false", "0", "no"):
+        return False
+    raise argparse.ArgumentTypeError("usa true o false")
+
+
+def leer_argumentos():
+    """Crea una opción de terminal por cada variable de configuración."""
+    base = config_por_defecto()
+    p = argparse.ArgumentParser(
+        description="Entrena una CNN. Sin opciones usa la CONFIGURACIÓN del principio del archivo.")
+    for k, v in base.items():
+        opcion = "--" + k.lower().replace("_", "-")
+        if isinstance(v, bool):
+            p.add_argument(opcion, dest=k, type=_a_bool, metavar="true/false")
+        elif isinstance(v, list):
+            p.add_argument(opcion, dest=k, type=int, nargs="+", metavar="N")
+        else:
+            p.add_argument(opcion, dest=k, type=type(v), metavar=k.split("_")[0])
+    p.add_argument("--solo-una", action="store_true",
+                   help="Ignora la lista PROBAR_VARIAS y entrena solo la configuración principal")
+    args = vars(p.parse_args())
+    solo_una = args.pop("solo_una")
+    cambios = {k: v for k, v in args.items() if v is not None}
+    return cambios, solo_una
+
+
+def main():
+    cambios, solo_una = leer_argumentos()
+    base = completar_config(cambios)
+    lista = [{}] if solo_una or not PROBAR_VARIAS else PROBAR_VARIAS
+
+    for i, variante in enumerate(lista, 1):
+        if len(lista) > 1:
+            print(f"\n\n######## Experimento {i} de {len(lista)} ########")
+        resumen = ejecutar_experimento({**base, **variante})
+        if resumen["interrumpido"] and i < len(lista):
+            print("\nSe cancelan los experimentos restantes.")
+            break
+
+    carpeta_res = Path(base["CARPETA_RESULTADOS"])
+    print("\n" + "=" * 70)
+    print("RANKING DE EXPERIMENTOS (por accuracy en test)")
+    print("=" * 70)
+    print(tabla_experimentos(carpeta_res))
+    print(f"\nComparativa: {(carpeta_res / 'comparativa.png').resolve()}")
 
 
 if __name__ == "__main__":
