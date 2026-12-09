@@ -2,9 +2,10 @@
 Prepara la base de datos de imágenes del proyecto.
 
 Descarga el conjunto público "Flower Photos" de TensorFlow (fotografías reales
-de Flickr con licencia CC-BY 2.0), traduce las clases al español, redimensiona
-las imágenes a 160x160 y las reparte en train / val / test con la estructura
-que espera torchvision.datasets.ImageFolder:
+de Flickr con licencia CC-BY 2.0), traduce las clases al español, APLICA LAS
+CORRECCIONES de correcciones_dataset.csv, redimensiona las imágenes a 160x160 y
+las reparte en train / val / test con la estructura que espera
+torchvision.datasets.ImageFolder:
 
     mi_dataset/
     ├── train/  (70 %)
@@ -16,13 +17,25 @@ que espera torchvision.datasets.ImageFolder:
     ├── val/    (15 %)
     └── test/   (15 %)
 
-El repositorio ya incluye la carpeta mi_dataset/ generada, así que solo hace
-falta ejecutar este script si se quiere regenerar desde cero:
+El conjunto original tiene bastantes imágenes mal etiquetadas o que no sirven
+(otras flores, personas, paisajes, dibujos, duplicados...). Se revisaron todas a
+mano y cada corrección está anotada, con su motivo, en correcciones_dataset.csv:
+
+    clase,archivo,accion,clase_nueva,motivo
+    tulipan,15922772266_1167a06620.jpg,eliminar,,duplicada ... y son rosas
+    tulipan,5674695558_61397a1584.jpg,mover,rosa,es una rosa
+
+Para corregir más imágenes, añade filas a ese archivo y vuelve a ejecutar:
 
     python preparar_dataset.py
+
+(revisar_dataset.py genera hojas de miniaturas para encontrarlas.)
+El repositorio ya incluye mi_dataset/ generado: solo hace falta ejecutar este
+script si se cambian las correcciones o se quiere regenerar desde cero.
 """
 
 import argparse
+import csv
 import random
 import shutil
 import tarfile
@@ -62,6 +75,23 @@ def descargar(destino: Path) -> Path:
     return carpeta
 
 
+def leer_correcciones(ruta: Path):
+    """Devuelve {(clase, archivo): (accion, clase_nueva)} desde el CSV."""
+    if not ruta.exists():
+        print(f"Aviso: no existe {ruta}; no se aplica ninguna corrección.")
+        return {}
+    correcciones = {}
+    with open(ruta, newline="", encoding="utf-8") as f:
+        for fila in csv.DictReader(f):
+            accion = fila["accion"].strip()
+            if accion not in ("eliminar", "mover"):
+                raise ValueError(f"Acción desconocida en {ruta}: {fila}")
+            if accion == "mover" and fila["clase_nueva"] not in CLASES.values():
+                raise ValueError(f"clase_nueva no válida en {ruta}: {fila}")
+            correcciones[(fila["clase"].strip(), fila["archivo"].strip())] = (accion, fila["clase_nueva"].strip())
+    return correcciones
+
+
 def redimensionar(origen: Path, destino: Path) -> None:
     """Recorte central cuadrado + redimensionado a TAMANO x TAMANO."""
     with Image.open(origen) as img:
@@ -79,40 +109,64 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--salida", default="mi_dataset")
     parser.add_argument("--descargas", default="descargas")
+    parser.add_argument("--correcciones", default="correcciones_dataset.csv")
     parser.add_argument("--val", type=float, default=0.15)
     parser.add_argument("--test", type=float, default=0.15)
     args = parser.parse_args()
 
     origen = descargar(Path(args.descargas))
+    correcciones = leer_correcciones(Path(args.correcciones))
+
+    # 1. Lista de fotos de cada clase después de aplicar las correcciones
+    fotos = {clase: [] for clase in CLASES.values()}
+    usadas = set()
+    eliminadas = movidas = 0
+    for clase_en, clase_es in CLASES.items():
+        for foto in sorted((origen / clase_en).glob("*.jpg")):
+            accion, clase_nueva = correcciones.get((clase_es, foto.name), (None, None))
+            usadas.add((clase_es, foto.name))
+            if accion == "eliminar":
+                eliminadas += 1
+            elif accion == "mover":
+                fotos[clase_nueva].append(foto)
+                movidas += 1
+            else:
+                fotos[clase_es].append(foto)
+    sin_usar = set(correcciones) - usadas
+    if sin_usar:
+        print(f"Aviso: {len(sin_usar)} correcciones no corresponden a ninguna foto: {sorted(sin_usar)[:5]}...")
+
+    # 2. Reparto en train / val / test (antes de cualquier transformación)
     salida = Path(args.salida)
     if salida.exists():
         shutil.rmtree(salida)
-
     rng = random.Random(SEED)
     resumen = []
-    for clase_en, clase_es in CLASES.items():
-        fotos = sorted((origen / clase_en).glob("*.jpg"))
-        rng.shuffle(fotos)
-        n_val = int(len(fotos) * args.val)
-        n_test = int(len(fotos) * args.test)
+    for clase in sorted(fotos):
+        lista = sorted(fotos[clase], key=lambda p: p.name)
+        rng.shuffle(lista)
+        n_val = int(len(lista) * args.val)
+        n_test = int(len(lista) * args.test)
         reparto = {
-            "val": fotos[:n_val],
-            "test": fotos[n_val:n_val + n_test],
-            "train": fotos[n_val + n_test:],
+            "val": lista[:n_val],
+            "test": lista[n_val:n_val + n_test],
+            "train": lista[n_val + n_test:],
         }
-        for split, lista in reparto.items():
-            carpeta = salida / split / clase_es
+        for split, elegidas in reparto.items():
+            carpeta = salida / split / clase
             carpeta.mkdir(parents=True, exist_ok=True)
-            for foto in lista:
+            for foto in elegidas:
                 redimensionar(foto, carpeta / foto.name)
-        resumen.append((clase_es, *(len(reparto[s]) for s in ("train", "val", "test"))))
+        resumen.append((clase, *(len(reparto[s]) for s in ("train", "val", "test"))))
 
     shutil.copy(origen / "LICENSE.txt", salida / "LICENCIA_IMAGENES.txt")
 
-    print(f"\n{'clase':<16}{'train':>7}{'val':>7}{'test':>7}")
+    print(f"\nCorrecciones aplicadas: {eliminadas} eliminadas, {movidas} movidas de clase")
+    print(f"\n{'clase':<16}{'train':>7}{'val':>7}{'test':>7}{'total':>7}")
     for fila in resumen:
-        print(f"{fila[0]:<16}{fila[1]:>7}{fila[2]:>7}{fila[3]:>7}")
-    print(f"{'TOTAL':<16}" + "".join(f"{sum(f[i] for f in resumen):>7}" for i in (1, 2, 3)))
+        print(f"{fila[0]:<16}{fila[1]:>7}{fila[2]:>7}{fila[3]:>7}{sum(fila[1:]):>7}")
+    totales = [sum(f[i] for f in resumen) for i in (1, 2, 3)]
+    print(f"{'TOTAL':<16}" + "".join(f"{t:>7}" for t in totales) + f"{sum(totales):>7}")
     print("\nDataset listo en", salida.resolve())
 
 

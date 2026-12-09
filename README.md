@@ -8,25 +8,52 @@ Sigue el enfoque de las sesiones de clase: preparación de imágenes y `ImageFol
 
 | Archivo / carpeta | Qué es |
 |---|---|
-| `mi_dataset/` | **Base de datos** lista para usar: 3.670 fotos, 5 clases, separadas en `train/` `val/` `test/` |
+| `mi_dataset/` | **Base de datos** lista para usar: 3.075 fotos revisadas, 5 clases, separadas en `train/` `val/` `test/` |
 | `entrenar.py` | Script de entrenamiento. **Las variables de configuración están al principio** |
 | `entrenamiento.ipynb` | Notebook guiado paso a paso, con las gráficas actualizándose en directo |
 | `predecir.py` | Clasifica fotos nuevas con el modelo entrenado |
-| `preparar_dataset.py` | Regenera `mi_dataset/` desde la fuente original (no hace falta ejecutarlo) |
+| `preparar_dataset.py` | Regenera `mi_dataset/` desde la fuente original aplicando las correcciones (no hace falta ejecutarlo) |
+| `correcciones_dataset.csv` | Lista de imágenes eliminadas o cambiadas de clase, con el motivo |
+| `revisar_dataset.py` | Genera hojas de miniaturas numeradas para buscar imágenes mal etiquetadas |
 | `resultados/` | Una subcarpeta por experimento + `experimentos.csv` y `comparativa.png` |
 
 ## La base de datos
 
 Fotografías reales de Flickr del conjunto público *Flower Photos* de TensorFlow, licencia **CC-BY 2.0** (autores en `mi_dataset/LICENCIA_IMAGENES.txt`). Recortadas a 160×160 px y separadas por clase **antes** de cualquier transformación (70 / 15 / 15 %).
 
-| Clase | train | val | test |
-|---|---:|---:|---:|
-| diente_de_leon | 630 | 134 | 134 |
-| girasol | 491 | 104 | 104 |
-| margarita | 445 | 94 | 94 |
-| rosa | 449 | 96 | 96 |
-| tulipan | 561 | 119 | 119 |
-| **Total** | **2.576** | **547** | **547** |
+| Clase | train | val | test | total |
+|---|---:|---:|---:|---:|
+| diente_de_leon | 572 | 122 | 122 | 816 |
+| girasol | 398 | 85 | 85 | 568 |
+| margarita | 378 | 81 | 81 | 540 |
+| rosa | 337 | 71 | 71 | 479 |
+| tulipan | 472 | 100 | 100 | 672 |
+| **Total** | **2.157** | **459** | **459** | **3.075** |
+
+### Limpieza de la base de datos
+
+El conjunto original (3.670 fotos) tiene bastantes imágenes mal etiquetadas. Se revisaron todas a mano y se **eliminaron 595** y se **cambiaron de clase 2**. Cada caso está en `correcciones_dataset.csv` con su motivo:
+
+- otras especies de flor: gerberas, osteospermum, ásteres, rudbeckias, jacintos, lirios, claveles, peonías, crisantemos…
+- ramos mezclados con varias flores
+- fotos donde lo principal es una persona, un animal, un paisaje o un objeto
+- dibujos, pinturas, montajes digitales y rosas artificiales (tela, azúcar, cerámica, tatuajes)
+- imágenes muy borrosas
+- duplicados: la misma foto (a veces recoloreada) repetida, incluso entre train y test, lo que inflaba la nota de test. Por ejemplo, `15922772266_1167a06620.jpg` estaba a la vez en `rosa` y en `tulipan`.
+
+**Si encuentras otra imagen mal puesta:**
+
+```bash
+python revisar_dataset.py --clase tulipan   # hojas numeradas en revision/ + revision/indice.csv
+```
+
+Busca el número de la imagen en `revision/indice.csv`, añade una fila a `correcciones_dataset.csv` (`tulipan,ARCHIVO.jpg,mover,rosa,es una rosa` o `tulipan,ARCHIVO.jpg,eliminar,,motivo`) y regenera:
+
+```bash
+python preparar_dataset.py
+```
+
+> Los experimentos anteriores a la limpieza (p. ej. `resultados/2026-12-09_15-24-00_cnn`) se entrenaron con el dataset sin corregir y no son directamente comparables con los nuevos.
 
 ```text
 mi_dataset/
@@ -38,7 +65,7 @@ mi_dataset/
     └── (mismas clases)
 ```
 
-Para usar **otras imágenes**, basta con crear la misma estructura de carpetas con vuestras clases (4–10 clases, ≥100 imágenes por clase) y pasarla con `--datos`.
+Para usar **otras imágenes**, basta con crear la misma estructura de carpetas con vuestras clases (4–10 clases, ≥100 imágenes por clase) y pasarla con `--carpeta-datos` (o cambiando `CARPETA_DATOS`).
 
 ## Instalación
 
