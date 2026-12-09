@@ -15,6 +15,7 @@ Sigue el enfoque de las sesiones de clase: preparación de imágenes y `ImageFol
 | `preparar_dataset.py` | Regenera `mi_dataset/` desde la fuente original aplicando las correcciones (no hace falta ejecutarlo) |
 | `correcciones_dataset.csv` | Lista de imágenes eliminadas o cambiadas de clase, con el motivo |
 | `revisar_dataset.py` | Genera hojas de miniaturas numeradas para buscar imágenes mal etiquetadas |
+| `analizar_dataset.py` | Busca imágenes duplicadas (idénticas), dañadas o demasiado pequeñas |
 | `resultados/` | Una subcarpeta por experimento + `experimentos.csv` y `comparativa.png` |
 
 ## La base de datos
@@ -51,6 +52,12 @@ Busca el número de la imagen en `revision/indice.csv`, añade una fila a `corre
 
 ```bash
 python preparar_dataset.py
+```
+
+Para comprobar que no hay archivos repetidos, dañados o demasiado pequeños:
+
+```bash
+python analizar_dataset.py
 ```
 
 > Los experimentos anteriores a la limpieza (p. ej. `resultados/2026-12-09_15-24-00_cnn`) se entrenaron con el dataset sin corregir y no son directamente comparables con los nuevos.
@@ -184,6 +191,13 @@ python predecir.py mi_foto.jpg
 ```
 
 Por defecto usa el experimento con **mejor accuracy en test**. También: `--ultimo` (el último entrenado) o `--experimento 2026-12-09_15-24-00_cnn`.
+
+Sin indicar fotos, elige al azar `--cantidad` imágenes (2 por defecto) de cada clase de `--dataset` (`mi_dataset/test` por defecto), para ver rápidamente cómo acierta el modelo:
+
+```bash
+python predecir.py
+python predecir.py --cantidad 5 --dataset mi_dataset/val
+```
 
 ```text
 Modelo: 2026-12-09_15-24-00_cnn  (accuracy en test: 76.42%)
