@@ -1,0 +1,51 @@
+======================================================================
+EXPERIMENTO: 2026-12-10_20-35-48_cnn
+======================================================================
+  NOMBRE_EXPERIMENTO        
+  CARPETA_DATOS             mi_dataset
+  TAMANO_IMAGEN             224
+  AUMENTO_DATOS             True
+  MODELO                    cnn
+  FILTROS                   [32, 64, 128, 256, 512]
+  NEURONAS_DENSA            256
+  DROPOUT                   0.35
+  CAPAS_ENTRENABLES_RESNET  layer4
+  EPOCAS                    15
+  BATCH                     32
+  LEARNING_RATE             0.0005
+  OPTIMIZADOR               adamw
+  WEIGHT_DECAY              0.0001
+  PACIENCIA                 5
+  REDUCIR_LR                True
+  SEMILLA                   42
+  WORKERS                   4
+  CARPETA_RESULTADOS        resultados
+
+Dispositivo: cuda
+Clases (5): ['diente_de_leon', 'girasol', 'margarita', 'rosa', 'tulipan']
+Imágenes -> train: 2157, val: 459, test: 459
+Parámetros entrenables: 1,703,173
+
+época | train loss train acc | val loss  val acc | cambio
+----------------------------------------------------------------------
+    1 |     1.1567    52.53% |   1.1874   50.98% |   (inicio)  ★ mejor hasta ahora (guardado)
+    2 |     0.9495    62.63% |   1.1498   56.64% | ▲ MEJORA  +5.66 pts  ★ mejor hasta ahora (guardado)
+    3 |     0.8903    66.20% |   0.8157   71.02% | ▲ MEJORA  +14.38 pts  ★ mejor hasta ahora (guardado)
+    4 |     0.8123    68.29% |   0.9166   60.78% | ▼ EMPEORA -10.24 pts
+    5 |     0.7983    69.12% |   0.6662   74.73% | ▲ MEJORA  +13.94 pts  ★ mejor hasta ahora (guardado)
+    6 |     0.7576    71.26% |   0.7591   71.68% | ▼ EMPEORA -3.05 pts
+    7 |     0.7249    72.09% |   0.7238   71.90% | ▲ MEJORA  +0.22 pts
+    8 |     0.7028    73.90% |   0.6696   75.16% | ▲ MEJORA  +3.27 pts  ★ mejor hasta ahora (guardado)
+    9 |     0.6906    74.13% |   0.5845   79.30% | ▲ MEJORA  +4.14 pts  ★ mejor hasta ahora (guardado)
+   10 |     0.6886    73.57% |   0.5869   77.12% | ▼ EMPEORA -2.18 pts
+   11 |     0.6466    75.71% |   0.7426   72.33% | ▼ EMPEORA -4.79 pts
+   12 |     0.6414    75.94% |   0.5891   79.08% | ▲ MEJORA  +6.75 pts
+   13 |     0.6332    77.38% |   0.5893   78.43% | ▼ EMPEORA -0.65 pts
+   14 |     0.5363    79.60% |   0.4851   83.22% | ▲ MEJORA  +4.79 pts  ★ mejor hasta ahora (guardado)
+   15 |     0.5492    79.51% |   0.5193   81.48% | ▼ EMPEORA -1.74 pts
+
+Mejor época: 14 con 83.22% de accuracy en validación
+
+TEST -> loss 0.4763 · accuracy 82.57%   (4.3 min)
+
+Resultados guardados en: C:\Users\Usuario\PycharmProjects\ia_image_detection\resultados\2026-12-10_20-35-48_cnn

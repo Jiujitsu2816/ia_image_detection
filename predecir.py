@@ -17,6 +17,10 @@ from pathlib import Path
 import torch
 from PIL import Image
 
+import entrenar
+
+from entrenar import completar_config, crear_modelo, crear_transformaciones, leer_experimentos
+
 from entrenar import completar_config, crear_modelo, crear_transformaciones, leer_experimentos
 
 
@@ -107,6 +111,12 @@ def main():
     info = json.loads(config_path.read_text(encoding="utf-8"))
     cfg = completar_config(info["config"])
     clases = info["clases"]
+
+    # Recuperar las estadísticas de normalización del entrenamiento.
+    normalizacion = info["normalizacion"]
+
+    entrenar.MEAN = normalizacion["MEAN"]
+    entrenar.STD = normalizacion["STD"]
 
     print(
         f"Modelo: {carpeta.name} "
