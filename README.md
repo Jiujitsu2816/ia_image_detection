@@ -90,11 +90,12 @@ Todas las variables del entrenamiento están **al principio de `entrenar.py`**, 
 NOMBRE_EXPERIMENTO = ""           # etiqueta para reconocerlo, p. ej. "dropout_02"
 TAMANO_IMAGEN = 128               # lado en píxeles
 AUMENTO_DATOS = True              # data augmentation en entrenamiento
-MODELO = "cnn"                    # "cnn" (desde cero) o "resnet18" (transfer learning)
+MODELO = "cnn"                    # "cnn" (desde cero), "resnet18" o "efficientnet_b0".."efficientnet_b3"
 FILTROS = [32, 64, 128, 256]      # solo cnn: filtros de cada bloque conv
 NEURONAS_DENSA = 128
 DROPOUT = 0.4
 CAPAS_ENTRENABLES_RESNET = "layer4"  # solo resnet18: "fc", "layer4" o "todo"
+BLOQUES_ENTRENABLES_EFFICIENTNET = 2  # solo efficientnet: bloques finales reentrenados (0-9)
 EPOCAS = 30
 BATCH = 32
 LEARNING_RATE = 1e-3
@@ -119,6 +120,37 @@ python entrenar.py --learning-rate 3e-4 --dropout 0.2 --nombre-experimento lr_ba
 
 ```bash
 python entrenar.py --modelo resnet18 --tamano-imagen 160 --epocas 10 --nombre-experimento resnet
+```
+
+### Transfer learning con EfficientNet
+
+EfficientNet es una familia de redes preentrenadas en ImageNet que consigue mucha precisión con pocos parámetros (escala a la vez profundidad, anchura y resolución). Hay cuatro tamaños: `efficientnet_b0` (5,3 M parámetros, la más rápida) hasta `efficientnet_b3` (12,2 M).
+
+```bash
+python entrenar.py --modelo efficientnet_b0 --tamano-imagen 224 --epocas 15 --nombre-experimento effnet_b0
+```
+
+- Su parte convolucional tiene **9 bloques**. Se congelan todos menos los `BLOQUES_ENTRENABLES_EFFICIENTNET` últimos y se añade un clasificador nuevo (dropout + capa de 5 salidas):
+
+  | `BLOQUES_ENTRENABLES_EFFICIENTNET` | Qué se entrena (b0) | Parámetros entrenables |
+  |---|---|---:|
+  | `0` | Solo el clasificador nuevo (extractor de características) | 6 mil |
+  | `2` (por defecto) | Clasificador + 2 últimos bloques (*fine-tuning* parcial) | 1,1 M |
+  | `5` | Clasificador + 5 últimos bloques | 3,9 M |
+  | `9` | Toda la red | 4,0 M |
+
+- La parte preentrenada aprende con un `LEARNING_RATE` 10 veces menor que el clasificador, y sus BatchNorm congeladas conservan las estadísticas de ImageNet.
+- Funciona mejor con `TAMANO_IMAGEN` entre 192 y 224. En CPU es bastante más lenta que la CNN propia; con GPU (CUDA) se nota mucho.
+- La primera vez descarga los pesos preentrenados (b0: ~21 MB) desde `download.pytorch.org`.
+
+Para compararlas en una sola ejecución:
+
+```python
+PROBAR_VARIAS = [
+    {"NOMBRE_EXPERIMENTO": "effnet_solo_cabeza", "MODELO": "efficientnet_b0", "TAMANO_IMAGEN": 224, "BLOQUES_ENTRENABLES_EFFICIENTNET": 0},
+    {"NOMBRE_EXPERIMENTO": "effnet_2_bloques",   "MODELO": "efficientnet_b0", "TAMANO_IMAGEN": 224, "BLOQUES_ENTRENABLES_EFFICIENTNET": 2},
+    {"NOMBRE_EXPERIMENTO": "resnet18",           "MODELO": "resnet18",        "TAMANO_IMAGEN": 224},
+]
 ```
 
 **Varios experimentos seguidos:** rellena la lista `PROBAR_VARIAS` (debajo de la configuración). Cada elemento indica solo lo que cambia; se entrenan uno detrás de otro:
@@ -181,7 +213,7 @@ Al terminar cada entrenamiento se muestra el ranking de todos los experimentos y
 |---|---|---|
 | Train y val suben juntas | La red aprende y generaliza | Más épocas |
 | Train sube, val se estanca o baja, brecha creciente | Sobreajuste | `AUMENTO_DATOS = True`, más `DROPOUT` o `WEIGHT_DECAY` |
-| Ambas bajas y planas | Subajuste | Más `EPOCAS`, más `FILTROS`, mayor `LEARNING_RATE` o `MODELO = "resnet18"` |
+| Ambas bajas y planas | Subajuste | Más `EPOCAS`, más `FILTROS`, mayor `LEARNING_RATE` o un modelo preentrenado (`"resnet18"`, `"efficientnet_b0"`) |
 | Muchas barras rojas alternando con verdes grandes | Entrenamiento inestable | Bajar `LEARNING_RATE`, subir `BATCH` |
 
 ## Predecir fotos nuevas

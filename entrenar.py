@@ -10,6 +10,7 @@ También se puede cambiar cualquier variable desde la terminal sin editar el
 archivo (el nombre de la opción es el de la variable en minúsculas y con guiones):
     python entrenar.py --epocas 10 --learning-rate 5e-4 --dropout 0.2
     python entrenar.py --modelo resnet18 --tamano-imagen 160 --nombre-experimento resnet
+    python entrenar.py --modelo efficientnet_b0 --tamano-imagen 224 --nombre-experimento effnet
 
 CADA EJECUCIÓN SE GUARDA EN SU PROPIA CARPETA (nunca se sobrescribe otra):
     resultados/
@@ -37,15 +38,18 @@ NOMBRE_EXPERIMENTO = ""           # etiqueta para reconocerlo, p. ej. "dropout_0
 
 # --- Datos
 CARPETA_DATOS = "mi_dataset"      # carpeta con train/ val/ test/
-TAMANO_IMAGEN = 128               # lado en píxeles (cnn: 64-160 · resnet18: 160-224)
+TAMANO_IMAGEN = 128               # lado en píxeles (cnn: 64-160 · resnet18 y efficientnet: 160-224)
 AUMENTO_DATOS = True              # data augmentation en entrenamiento (True / False)
 
 # --- Modelo
-MODELO = "cnn"                    # "cnn" (desde cero) o "resnet18" (transfer learning)
+MODELO = "cnn"                    # "cnn" (desde cero) o, con transfer learning, "resnet18",
+                                  # "efficientnet_b0", "efficientnet_b1", "efficientnet_b2" o "efficientnet_b3"
 FILTROS = [32, 64, 128, 256]      # solo cnn: filtros de cada bloque conv (añade o quita bloques)
 NEURONAS_DENSA = 128              # solo cnn: neuronas de la capa densa oculta
 DROPOUT = 0.4                     # probabilidad de dropout (0 = sin dropout)
 CAPAS_ENTRENABLES_RESNET = "layer4"  # solo resnet18: "fc" (solo la cabeza), "layer4" o "todo"
+BLOQUES_ENTRENABLES_EFFICIENTNET = 2  # solo efficientnet: cuántos bloques finales se reentrenan
+                                      # (0 = solo el clasificador nuevo · 9 = toda la red)
 
 # --- Entrenamiento
 EPOCAS = 30
@@ -71,6 +75,7 @@ PROBAR_VARIAS = [
     # {"NOMBRE_EXPERIMENTO": "sin_dropout", "DROPOUT": 0.0},
     # {"NOMBRE_EXPERIMENTO": "sin_aumento", "AUMENTO_DATOS": False},
     # {"NOMBRE_EXPERIMENTO": "red_pequena", "FILTROS": [16, 32, 64]},
+    # {"NOMBRE_EXPERIMENTO": "effnet_b0",  "MODELO": "efficientnet_b0", "TAMANO_IMAGEN": 224},
 ]
 
 # ==========================================================================
@@ -80,6 +85,7 @@ PROBAR_VARIAS = [
 CLAVES_CONFIG = [
     "NOMBRE_EXPERIMENTO", "CARPETA_DATOS", "TAMANO_IMAGEN", "AUMENTO_DATOS",
     "MODELO", "FILTROS", "NEURONAS_DENSA", "DROPOUT", "CAPAS_ENTRENABLES_RESNET",
+    "BLOQUES_ENTRENABLES_EFFICIENTNET",
     "EPOCAS", "BATCH", "LEARNING_RATE", "OPTIMIZADOR", "WEIGHT_DECAY", "PACIENCIA",
     "REDUCIR_LR", "SEMILLA", "WORKERS", "CARPETA_RESULTADOS",
 ]
@@ -119,9 +125,18 @@ C_REJILLA = "#e6e6e6"
 C_SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600",
             "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
 
+# Variantes de EfficientNet disponibles: (constructor, pesos preentrenados en ImageNet)
+EFFICIENTNETS = {
+    "efficientnet_b0": (models.efficientnet_b0, models.EfficientNet_B0_Weights),  # 5,3 M parámetros
+    "efficientnet_b1": (models.efficientnet_b1, models.EfficientNet_B1_Weights),  # 7,8 M
+    "efficientnet_b2": (models.efficientnet_b2, models.EfficientNet_B2_Weights),  # 9,1 M
+    "efficientnet_b3": (models.efficientnet_b3, models.EfficientNet_B3_Weights),  # 12,2 M
+}
+MODELOS_VALIDOS = ["cnn", "resnet18", *EFFICIENTNETS]
+
 COLUMNAS_EXPERIMENTOS = [
     "fecha", "carpeta", "nombre", "modelo", "tamano_imagen", "aumento_datos", "filtros",
-    "neuronas_densa", "dropout", "capas_resnet", "epocas", "epocas_hechas", "batch",
+    "neuronas_densa", "dropout", "capas_entrenables", "epocas", "epocas_hechas", "batch",
     "learning_rate", "optimizador", "weight_decay", "paciencia", "reducir_lr", "semilla",
     "mejor_epoca", "mejor_val_acc", "test_acc", "test_loss", "minutos", "estado",
 ]
@@ -140,12 +155,15 @@ def completar_config(config):
     if desconocidas:
         raise ValueError(f"Variables de configuración desconocidas: {sorted(desconocidas)}")
     cfg.update(config)
-    if cfg["MODELO"] not in ("cnn", "resnet18"):
-        raise ValueError('MODELO debe ser "cnn" o "resnet18"')
+    if cfg["MODELO"] not in MODELOS_VALIDOS:
+        raise ValueError(f"MODELO debe ser uno de {MODELOS_VALIDOS}")
     if cfg["OPTIMIZADOR"] not in ("adam", "adamw", "sgd"):
         raise ValueError('OPTIMIZADOR debe ser "adam", "adamw" o "sgd"')
     if cfg["CAPAS_ENTRENABLES_RESNET"] not in ("fc", "layer4", "todo"):
         raise ValueError('CAPAS_ENTRENABLES_RESNET debe ser "fc", "layer4" o "todo"')
+    bloques = cfg["BLOQUES_ENTRENABLES_EFFICIENTNET"]
+    if not isinstance(bloques, int) or isinstance(bloques, bool) or not 0 <= bloques <= 9:
+        raise ValueError("BLOQUES_ENTRENABLES_EFFICIENTNET debe ser un entero entre 0 y 9")
     return cfg
 
 
@@ -228,9 +246,40 @@ class CNNPropia(nn.Module):
         return self.classifier(self.features(x))
 
 
+def crear_efficientnet(cfg, num_clases, preentrenado=True):
+    """EfficientNet preentrenada en ImageNet (transfer learning).
+
+    Su parte convolucional (modelo.features) tiene 9 bloques: la capa inicial,
+    7 etapas MBConv y una conv 1x1 final. Se congelan todos salvo los
+    BLOQUES_ENTRENABLES_EFFICIENTNET últimos y se pone un clasificador nuevo.
+    """
+    constructor, clase_pesos = EFFICIENTNETS[cfg["MODELO"]]
+    modelo = constructor(weights=clase_pesos.DEFAULT if preentrenado else None)
+    bloques = cfg["BLOQUES_ENTRENABLES_EFFICIENTNET"]
+    primer_entrenable = len(modelo.features) - bloques
+    for i, bloque in enumerate(modelo.features):
+        for p in bloque.parameters():
+            p.requires_grad = i >= primer_entrenable
+    # Nuevo clasificador (siempre entrenable): dropout + capa final con una salida por clase
+    entradas = modelo.classifier[-1].in_features
+    modelo.classifier = nn.Sequential(nn.Dropout(cfg["DROPOUT"]), nn.Linear(entradas, num_clases))
+    return modelo
+
+
+def cabeza_del_modelo(modelo, cfg):
+    """Capas nuevas añadidas sobre una red preentrenada (None si es la cnn propia)."""
+    if cfg["MODELO"] == "resnet18":
+        return modelo.fc
+    if cfg["MODELO"] in EFFICIENTNETS:
+        return modelo.classifier
+    return None
+
+
 def crear_modelo(cfg, num_clases, preentrenado=True):
     if cfg["MODELO"] == "cnn":
         return CNNPropia(num_clases, cfg["FILTROS"], cfg["NEURONAS_DENSA"], cfg["DROPOUT"])
+    if cfg["MODELO"] in EFFICIENTNETS:
+        return crear_efficientnet(cfg, num_clases, preentrenado)
 
     pesos = models.ResNet18_Weights.DEFAULT if preentrenado else None
     modelo = models.resnet18(weights=pesos)
@@ -245,9 +294,10 @@ def crear_modelo(cfg, num_clases, preentrenado=True):
 
 def crear_optimizador(modelo, cfg):
     lr, wd = cfg["LEARNING_RATE"], cfg["WEIGHT_DECAY"]
-    if cfg["MODELO"] == "resnet18":
+    cabeza = cabeza_del_modelo(modelo, cfg)
+    if cabeza is not None:
         # La parte preentrenada aprende 10 veces más despacio que la cabeza nueva.
-        cabeza = list(modelo.fc.parameters())
+        cabeza = list(cabeza.parameters())
         ids = {id(p) for p in cabeza}
         backbone = [p for p in modelo.parameters() if p.requires_grad and id(p) not in ids]
         grupos = [{"params": cabeza, "lr": lr}]
@@ -282,6 +332,12 @@ def ejecutar_epoca(modelo, loader, criterio, device, optimizador=None):
     """Una pasada completa. Si hay optimizador entrena; si no, solo evalúa."""
     entrenando = optimizador is not None
     modelo.train(entrenando)
+    if entrenando:
+        # Transfer learning: las BatchNorm congeladas conservan las estadísticas de ImageNet
+        for capa in modelo.modules():
+            if isinstance(capa, nn.modules.batchnorm._BatchNorm) and not any(
+                    p.requires_grad for p in capa.parameters()):
+                capa.eval()
     perdida_total, aciertos, total = 0.0, 0, 0
     with torch.set_grad_enabled(entrenando):
         for imgs, etiquetas in loader:
@@ -544,6 +600,18 @@ def leer_experimentos(carpeta_resultados):
 
 def anadir_experimento(carpeta_resultados, fila):
     ruta = Path(carpeta_resultados) / "experimentos.csv"
+    if ruta.exists():
+        with open(ruta, newline="", encoding="utf-8") as f:
+            cabecera = next(csv.reader(f), [])
+        if cabecera != COLUMNAS_EXPERIMENTOS:
+            # CSV de una versión anterior: se reescribe con las columnas actuales
+            filas = leer_experimentos(carpeta_resultados)
+            for antigua in filas:
+                antigua.setdefault("capas_entrenables", antigua.pop("capas_resnet", ""))
+            with open(ruta, "w", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, fieldnames=COLUMNAS_EXPERIMENTOS)
+                w.writeheader()
+                w.writerows({k: antigua.get(k, "") for k in COLUMNAS_EXPERIMENTOS} for antigua in filas)
     nuevo = not ruta.exists()
     with open(ruta, "a", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=COLUMNAS_EXPERIMENTOS)
@@ -718,7 +786,9 @@ def ejecutar_experimento(config=None, al_terminar_epoca=None):
         "filtros": "-".join(map(str, cfg["FILTROS"])) if cfg["MODELO"] == "cnn" else "",
         "neuronas_densa": cfg["NEURONAS_DENSA"] if cfg["MODELO"] == "cnn" else "",
         "dropout": cfg["DROPOUT"],
-        "capas_resnet": cfg["CAPAS_ENTRENABLES_RESNET"] if cfg["MODELO"] == "resnet18" else "",
+        "capas_entrenables": (cfg["CAPAS_ENTRENABLES_RESNET"] if cfg["MODELO"] == "resnet18" else
+                              f'{cfg["BLOQUES_ENTRENABLES_EFFICIENTNET"]} bloques'
+                              if cfg["MODELO"] in EFFICIENTNETS else ""),
         "epocas": cfg["EPOCAS"], "epocas_hechas": resumen["epocas_hechas"], "batch": cfg["BATCH"],
         "learning_rate": cfg["LEARNING_RATE"], "optimizador": cfg["OPTIMIZADOR"],
         "weight_decay": cfg["WEIGHT_DECAY"], "paciencia": cfg["PACIENCIA"],
@@ -749,13 +819,15 @@ def leer_argumentos():
     """Crea una opción de terminal por cada variable de configuración."""
     base = config_por_defecto()
     p = argparse.ArgumentParser(
-        description="Entrena una CNN. Sin opciones usa la CONFIGURACIÓN del principio del archivo.")
+        description="Entrena una red. Sin opciones usa la CONFIGURACIÓN del principio del archivo.")
     for k, v in base.items():
         opcion = "--" + k.lower().replace("_", "-")
         if isinstance(v, bool):
             p.add_argument(opcion, dest=k, type=_a_bool, metavar="true/false")
         elif isinstance(v, list):
             p.add_argument(opcion, dest=k, type=int, nargs="+", metavar="N")
+        elif k == "MODELO":
+            p.add_argument(opcion, dest=k, choices=MODELOS_VALIDOS)
         else:
             p.add_argument(opcion, dest=k, type=type(v), metavar=k.split("_")[0])
     p.add_argument("--solo-una", action="store_true",
