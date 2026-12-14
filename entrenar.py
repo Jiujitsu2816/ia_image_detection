@@ -16,7 +16,7 @@ CADA EJECUCIÓN SE GUARDA EN SU PROPIA CARPETA (nunca se sobrescribe otra):
     resultados/
     ├── experimentos.csv         una fila por experimento: configuración y resultados
     ├── comparativa.png          compara todos los experimentos entre sí
-    └── 2026-12-09_15-24-00_cnn_<nombre>/
+    └── 2026-12-10_20-35-48_cnn_<nombre>/
         ├── config.json              configuración usada y resultados
         ├── registro.txt             lo que se mostró en la terminal
         ├── curvas_entrenamiento.png se actualiza al terminar cada época
@@ -38,29 +38,29 @@ NOMBRE_EXPERIMENTO = ""           # etiqueta para reconocerlo, p. ej. "dropout_0
 
 # --- Datos
 CARPETA_DATOS = "mi_dataset"      # carpeta con train/ val/ test/
-TAMANO_IMAGEN = 128               # lado en píxeles (cnn: 64-160 · resnet18 y efficientnet: 160-224)
+TAMANO_IMAGEN = 224               # lado en píxeles (cnn: 64-224 · resnet18 y efficientnet: 160-224)
 AUMENTO_DATOS = True              # data augmentation en entrenamiento (True / False)
 
 # --- Modelo
 MODELO = "cnn"                    # "cnn" (desde cero) o, con transfer learning, "resnet18",
                                   # "efficientnet_b0", "efficientnet_b1", "efficientnet_b2" o "efficientnet_b3"
-FILTROS = [32, 64, 128, 256]      # solo cnn: filtros de cada bloque conv (añade o quita bloques)
-NEURONAS_DENSA = 128              # solo cnn: neuronas de la capa densa oculta
-DROPOUT = 0.4                     # probabilidad de dropout (0 = sin dropout)
+FILTROS = [32, 64, 128, 256, 512] # solo cnn: filtros de cada bloque conv (añade o quita bloques)
+NEURONAS_DENSA = 256              # solo cnn: neuronas de la capa densa oculta
+DROPOUT = 0.35                    # probabilidad de dropout (0 = sin dropout)
 CAPAS_ENTRENABLES_RESNET = "layer4"  # solo resnet18: "fc" (solo la cabeza), "layer4" o "todo"
 BLOQUES_ENTRENABLES_EFFICIENTNET = 2  # solo efficientnet: cuántos bloques finales se reentrenan
                                       # (0 = solo el clasificador nuevo · 9 = toda la red)
 
 # --- Entrenamiento
-EPOCAS = 30
+EPOCAS = 15
 BATCH = 32                        # imágenes por lote
-LEARNING_RATE = 1e-3
-OPTIMIZADOR = "adam"              # "adam", "adamw" o "sgd"
+LEARNING_RATE = 5e-4
+OPTIMIZADOR = "adamw"              # "adam", "adamw" o "sgd"
 WEIGHT_DECAY = 1e-4               # regularización L2 (0 = desactivada)
-PACIENCIA = 8                     # parada temprana: épocas sin mejorar (0 = desactivada)
+PACIENCIA = 5                     # parada temprana: épocas sin mejorar (0 = desactivada)
 REDUCIR_LR = True                 # divide el LR entre 2 si la val loss no baja en 3 épocas
 SEMILLA = 42                      # misma semilla = resultados repetibles
-WORKERS = 2                       # procesos que cargan imágenes (0 si da problemas en Windows)
+WORKERS = 4                       # procesos que cargan imágenes (0 si da problemas en Windows)
 
 # --- Resultados
 CARPETA_RESULTADOS = "resultados"
@@ -109,9 +109,14 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 from torchvision import datasets, models, transforms
 
-# Normalización de ImageNet (necesaria para ResNet18; también sirve para la CNN propia)
-MEAN = [0.485, 0.456, 0.406]
-STD = [0.229, 0.224, 0.225]
+# Normalización de las imágenes (media y desviación típica de cada canal RGB).
+# - cnn: se calcula a partir de las imágenes de train (calcular_estadisticas).
+# - resnet18 / efficientnet: la de ImageNet, que es con la que se preentrenaron.
+# preparar_normalizacion(cfg) elige la adecuada antes de cargar los datos.
+IMAGENET_MEAN = [0.485, 0.456, 0.406]
+IMAGENET_STD = [0.229, 0.224, 0.225]
+MEAN = IMAGENET_MEAN
+STD = IMAGENET_STD
 
 # Colores de las gráficas
 C_TRAIN = "#257de0"   # azul
@@ -140,6 +145,58 @@ COLUMNAS_EXPERIMENTOS = [
     "learning_rate", "optimizador", "weight_decay", "paciencia", "reducir_lr", "semilla",
     "mejor_epoca", "mejor_val_acc", "test_acc", "test_loss", "minutos", "estado",
 ]
+
+#Normalización de imágenes con pytorch
+def calcular_estadisticas(carpeta_train, workers=2):
+    """
+    Calcula la media y desviación estándar RGB del conjunto de entrenamiento.
+    """
+
+    dataset = datasets.ImageFolder(
+        root=carpeta_train,
+        transform=transforms.ToTensor()
+    )
+
+    dataloader = DataLoader(
+        dataset,
+        batch_size=1,
+        shuffle=False,
+        num_workers=workers
+    )
+
+    suma = torch.zeros(3, dtype=torch.float64)
+    suma_cuadrados = torch.zeros(3, dtype=torch.float64)
+    total_pixeles = 0
+
+    for imagenes, _ in dataloader:
+        imagenes = imagenes.to(torch.float64)
+
+        suma += imagenes.sum(dim=(0, 2, 3))
+        suma_cuadrados += (imagenes ** 2).sum(dim=(0, 2, 3))
+
+        total_pixeles += (
+            imagenes.shape[0] *
+            imagenes.shape[2] *
+            imagenes.shape[3]
+        )
+
+    media = suma / total_pixeles
+
+    varianza = suma_cuadrados / total_pixeles - media ** 2
+    desviacion = torch.sqrt(varianza.clamp(min=0))
+
+    return [round(x, 6) for x in media.tolist()], [round(x, 6) for x in desviacion.tolist()]
+
+
+def preparar_normalizacion(cfg):
+    """Fija MEAN y STD según el modelo y devuelve de dónde salen."""
+    global MEAN, STD
+    if cfg["MODELO"] == "cnn":
+        MEAN, STD = calcular_estadisticas(Path(cfg["CARPETA_DATOS"]) / "train", cfg["WORKERS"])
+        return "calculada sobre train"
+    # Las redes preentrenadas esperan las imágenes normalizadas como en ImageNet
+    MEAN, STD = IMAGENET_MEAN, IMAGENET_STD
+    return "ImageNet (modelo preentrenado)"
 
 
 def config_por_defecto():
@@ -194,19 +251,22 @@ def crear_transformaciones(tam, aumento=True):
     ])
     return train_tf, eval_tf
 
-
 def cargar_datos(carpeta, tam, batch, aumento=True, workers=2):
+    """Usa la normalización actual (MEAN, STD): llama antes a preparar_normalizacion."""
     carpeta = Path(carpeta)
     train_tf, eval_tf = crear_transformaciones(tam, aumento)
+
     train_ds = datasets.ImageFolder(carpeta / "train", transform=train_tf)
     val_ds = datasets.ImageFolder(carpeta / "val", transform=eval_tf)
     test_ds = datasets.ImageFolder(carpeta / "test", transform=eval_tf)
+
     assert train_ds.classes == val_ds.classes == test_ds.classes, \
         "Las carpetas train/val/test deben tener las mismas clases"
 
     train_dl = DataLoader(train_ds, batch_size=batch, shuffle=True, num_workers=workers)
     val_dl = DataLoader(val_ds, batch_size=batch, shuffle=False, num_workers=workers)
     test_dl = DataLoader(test_ds, batch_size=batch, shuffle=False, num_workers=workers)
+
     return train_dl, val_dl, test_dl, train_ds.classes
 
 
@@ -731,6 +791,7 @@ def ejecutar_experimento(config=None, al_terminar_epoca=None):
     carpeta, fecha = crear_carpeta_experimento(cfg)
     log = Registro(carpeta / "registro.txt")
 
+    origen_normalizacion = preparar_normalizacion(cfg)
     train_dl, val_dl, test_dl, clases = cargar_datos(
         cfg["CARPETA_DATOS"], cfg["TAMANO_IMAGEN"], cfg["BATCH"],
         aumento=cfg["AUMENTO_DATOS"], workers=cfg["WORKERS"])
@@ -747,10 +808,16 @@ def ejecutar_experimento(config=None, al_terminar_epoca=None):
     log(f"Imágenes -> train: {len(train_dl.dataset)}, val: {len(val_dl.dataset)}, "
         f"test: {len(test_dl.dataset)}")
     log(f"Parámetros entrenables: {entrenables:,}")
+    log(f"Normalización ({origen_normalizacion}): MEAN = {MEAN} · STD = {STD}")
 
     resumen = {"carpeta": carpeta.name, "fecha": fecha.isoformat(timespec="seconds"),
                "dispositivo": str(device), "clases": clases, "estado": "en curso",
-               "config": cfg}
+               "config": cfg,
+               "normalizacion": {
+                   "MEAN": MEAN,
+                   "STD": STD
+               }}
+
     ruta_config = carpeta / "config.json"
     ruta_config.write_text(json.dumps(resumen, indent=2, ensure_ascii=False), encoding="utf-8")
 

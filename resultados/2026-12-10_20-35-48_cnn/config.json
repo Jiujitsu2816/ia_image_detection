@@ -1,0 +1,59 @@
+{
+  "carpeta": "2026-12-10_20-35-48_cnn",
+  "fecha": "2026-12-10T20:35:48",
+  "dispositivo": "cuda",
+  "clases": [
+    "diente_de_leon",
+    "girasol",
+    "margarita",
+    "rosa",
+    "tulipan"
+  ],
+  "estado": "completado",
+  "config": {
+    "NOMBRE_EXPERIMENTO": "",
+    "CARPETA_DATOS": "mi_dataset",
+    "TAMANO_IMAGEN": 224,
+    "AUMENTO_DATOS": true,
+    "MODELO": "cnn",
+    "FILTROS": [
+      32,
+      64,
+      128,
+      256,
+      512
+    ],
+    "NEURONAS_DENSA": 256,
+    "DROPOUT": 0.35,
+    "CAPAS_ENTRENABLES_RESNET": "layer4",
+    "EPOCAS": 15,
+    "BATCH": 32,
+    "LEARNING_RATE": 0.0005,
+    "OPTIMIZADOR": "adamw",
+    "WEIGHT_DECAY": 0.0001,
+    "PACIENCIA": 5,
+    "REDUCIR_LR": true,
+    "SEMILLA": 42,
+    "WORKERS": 4,
+    "CARPETA_RESULTADOS": "resultados"
+  },
+  "normalizacion": {
+    "MEAN": [
+      0.487038,
+      0.436768,
+      0.306213
+    ],
+    "STD": [
+      0.295066,
+      0.266454,
+      0.288312
+    ]
+  },
+  "epocas_hechas": 15,
+  "mejor_epoca": 14,
+  "mejor_val_acc": 83.22,
+  "test_acc": 82.57,
+  "test_loss": 0.4763,
+  "minutos": 4.3,
+  "parametros_entrenables": 1703173
+}

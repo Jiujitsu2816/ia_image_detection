@@ -3,7 +3,7 @@ Usa un modelo ya entrenado para reconocer una o varias imágenes nuevas.
 
     python predecir.py foto.jpg                     # usa el MEJOR experimento (accuracy en test)
     python predecir.py foto1.jpg foto2.png --ultimo # usa el último experimento
-    python predecir.py foto.jpg --experimento 2026-12-09_15-24-00_cnn
+    python predecir.py foto.jpg --experimento 2026-12-10_20-35-48_cnn
     python predecir.py                              # sin fotos: elige 2 al azar de cada clase de mi_dataset/test
     python predecir.py --cantidad 5 --dataset mi_dataset/val
 """
@@ -17,6 +17,7 @@ from pathlib import Path
 import torch
 from PIL import Image
 
+import entrenar
 from entrenar import completar_config, crear_modelo, crear_transformaciones, leer_experimentos
 
 
@@ -107,6 +108,14 @@ def main():
     info = json.loads(config_path.read_text(encoding="utf-8"))
     cfg = completar_config(info["config"])
     clases = info["clases"]
+
+    # Recuperar las estadísticas de normalización del entrenamiento
+    # (los experimentos antiguos, sin este dato, usaban la de ImageNet).
+    normalizacion = info.get("normalizacion") or {
+        "MEAN": entrenar.IMAGENET_MEAN, "STD": entrenar.IMAGENET_STD}
+
+    entrenar.MEAN = normalizacion["MEAN"]
+    entrenar.STD = normalizacion["STD"]
 
     print(
         f"Modelo: {carpeta.name} "

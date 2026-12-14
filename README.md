@@ -60,7 +60,6 @@ Para comprobar que no hay archivos repetidos, dañados o demasiado pequeños:
 python analizar_dataset.py
 ```
 
-> Los experimentos anteriores a la limpieza (p. ej. `resultados/2026-12-09_15-24-00_cnn`) se entrenaron con el dataset sin corregir y no son directamente comparables con los nuevos.
 
 ```text
 mi_dataset/
@@ -88,20 +87,20 @@ Todas las variables del entrenamiento están **al principio de `entrenar.py`**, 
 
 ```python
 NOMBRE_EXPERIMENTO = ""           # etiqueta para reconocerlo, p. ej. "dropout_02"
-TAMANO_IMAGEN = 128               # lado en píxeles
+TAMANO_IMAGEN = 224               # lado en píxeles
 AUMENTO_DATOS = True              # data augmentation en entrenamiento
 MODELO = "cnn"                    # "cnn" (desde cero), "resnet18" o "efficientnet_b0".."efficientnet_b3"
-FILTROS = [32, 64, 128, 256]      # solo cnn: filtros de cada bloque conv
-NEURONAS_DENSA = 128
-DROPOUT = 0.4
+FILTROS = [32, 64, 128, 256, 512] # solo cnn: filtros de cada bloque conv
+NEURONAS_DENSA = 256
+DROPOUT = 0.35
 CAPAS_ENTRENABLES_RESNET = "layer4"  # solo resnet18: "fc", "layer4" o "todo"
 BLOQUES_ENTRENABLES_EFFICIENTNET = 2  # solo efficientnet: bloques finales reentrenados (0-9)
-EPOCAS = 30
+EPOCAS = 15
 BATCH = 32
-LEARNING_RATE = 1e-3
-OPTIMIZADOR = "adam"              # "adam", "adamw" o "sgd"
+LEARNING_RATE = 5e-4
+OPTIMIZADOR = "adamw"             # "adam", "adamw" o "sgd"
 WEIGHT_DECAY = 1e-4
-PACIENCIA = 8                     # parada temprana (0 = desactivada)
+PACIENCIA = 5                     # parada temprana (0 = desactivada)
 REDUCIR_LR = True
 ...
 ```
@@ -139,6 +138,7 @@ python entrenar.py --modelo efficientnet_b0 --tamano-imagen 224 --epocas 15 --no
   | `5` | Clasificador + 5 últimos bloques | 3,9 M |
   | `9` | Toda la red | 4,0 M |
 
+- Usa la **normalización de ImageNet** (media `[0.485, 0.456, 0.406]`, desviación `[0.229, 0.224, 0.225]`), que es con la que se preentrenó la red; la `cnn` propia usa en cambio la media y desviación calculadas sobre las imágenes de `train`. Se elige sola y queda guardada en el `config.json` de cada experimento, de donde la lee `predecir.py`.
 - La parte preentrenada aprende con un `LEARNING_RATE` 10 veces menor que el clasificador, y sus BatchNorm congeladas conservan las estadísticas de ImageNet.
 - Funciona mejor con `TAMANO_IMAGEN` entre 192 y 224. En CPU es bastante más lenta que la CNN propia; con GPU (CUDA) se nota mucho.
 - La primera vez descarga los pesos preentrenados (b0: ~21 MB) desde `download.pytorch.org`.
@@ -175,7 +175,7 @@ Ninguna ejecución sobrescribe a otra:
 resultados/
 ├── experimentos.csv              una fila por experimento: configuración + resultados
 ├── comparativa.png               compara todos los experimentos
-└── 2026-12-09_15-24-00_cnn/      una carpeta por experimento (fecha_modelo_nombre)
+└── 2026-12-10_20-35-48_cnn/      una carpeta por experimento (fecha_modelo_nombre)
     ├── config.json               configuración usada y resultados
     ├── registro.txt              todo lo que salió por la terminal
     ├── curvas_entrenamiento.png  se actualiza al terminar cada época
@@ -191,7 +191,7 @@ Al terminar cada entrenamiento se muestra el ranking de todos los experimentos y
 
 `curvas_entrenamiento.png` se reescribe **al terminar cada época**, así que se puede abrir mientras entrena para seguir el progreso.
 
-![Curvas de entrenamiento](resultados/2026-12-09_15-24-00_cnn/curvas_entrenamiento.png)
+![Curvas de entrenamiento](resultados/2026-12-10_20-35-48_cnn/curvas_entrenamiento.png)
 
 1. **Loss** de entrenamiento y validación (más bajo = mejor).
 2. **Accuracy** de entrenamiento y validación (más alto = mejor). La ★ marca la mejor época; la zona gris es la brecha train-val (si crece, hay **sobreajuste**).
@@ -199,7 +199,7 @@ Al terminar cada entrenamiento se muestra el ranking de todos los experimentos y
 
 `matriz_confusion.png` muestra qué clases confunde la red en test, y `predicciones.png` ejemplos de test con su predicción (✔ acierto, ✘ fallo).
 
-![Matriz de confusión](resultados/2026-12-09_15-24-00_cnn/matriz_confusion.png)
+![Matriz de confusión](resultados/2026-12-10_20-35-48_cnn/matriz_confusion.png)
 
 ### Comparativa entre experimentos
 
@@ -222,7 +222,7 @@ Al terminar cada entrenamiento se muestra el ranking de todos los experimentos y
 python predecir.py mi_foto.jpg
 ```
 
-Por defecto usa el experimento con **mejor accuracy en test**. También: `--ultimo` (el último entrenado) o `--experimento 2026-12-09_15-24-00_cnn`.
+Por defecto usa el experimento con **mejor accuracy en test**. También: `--ultimo` (el último entrenado) o `--experimento 2026-12-10_20-35-48_cnn`.
 
 Sin indicar fotos, elige al azar `--cantidad` imágenes (2 por defecto) de cada clase de `--dataset` (`mi_dataset/test` por defecto), para ver rápidamente cómo acierta el modelo:
 
@@ -232,7 +232,7 @@ python predecir.py --cantidad 5 --dataset mi_dataset/val
 ```
 
 ```text
-Modelo: 2026-12-09_15-24-00_cnn  (accuracy en test: 76.42%)
+Modelo: 2026-12-10_20-35-48_cnn (accuracy en test: 82.57%)
 
 mi_foto.jpg  ->  GIRASOL (97.7%)
    girasol          97.7%  █████████████████████████████

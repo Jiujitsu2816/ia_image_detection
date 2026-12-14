@@ -1,2 +1,3 @@
 fecha,carpeta,nombre,modelo,tamano_imagen,aumento_datos,filtros,neuronas_densa,dropout,capas_resnet,epocas,epocas_hechas,batch,learning_rate,optimizador,weight_decay,paciencia,reducir_lr,semilla,mejor_epoca,mejor_val_acc,test_acc,test_loss,minutos,estado
-2026-12-09T15:24:00,2026-12-09_15-24-00_cnn,,cnn,128,True,32-64-128-256,128,0.4,,30,30,32,0.001,adam,0.0001,8,True,42,27,82.45,76.42,0.6542,26.0,completado
+2026-12-10T20:35:48,2026-12-10_20-35-48_cnn,,cnn,224,True,32-64-128-256-512,256,0.35,,15,15,32,0.0005,adamw,0.0001,5,True,42,14,83.22,82.57,0.4763,4.3,completado
+2026-12-10T20:45:53,2026-12-10_20-45-53_cnn,,cnn,224,True,32-64-128-256-512,256,0.35,,15,15,32,0.0005,adamw,0.0001,5,True,42,15,82.35,78.0,0.5972,4.5,completado
