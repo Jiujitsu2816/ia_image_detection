@@ -1,3 +1,5 @@
-fecha,carpeta,nombre,modelo,tamano_imagen,aumento_datos,filtros,neuronas_densa,dropout,capas_resnet,epocas,epocas_hechas,batch,learning_rate,optimizador,weight_decay,paciencia,reducir_lr,semilla,mejor_epoca,mejor_val_acc,test_acc,test_loss,minutos,estado
+fecha,carpeta,nombre,modelo,tamano_imagen,aumento_datos,filtros,neuronas_densa,dropout,capas_entrenables,epocas,epocas_hechas,batch,learning_rate,optimizador,weight_decay,paciencia,reducir_lr,semilla,mejor_epoca,mejor_val_acc,test_acc,test_loss,minutos,estado
 2026-12-10T20:35:48,2026-12-10_20-35-48_cnn,,cnn,224,True,32-64-128-256-512,256,0.35,,15,15,32,0.0005,adamw,0.0001,5,True,42,14,83.22,82.57,0.4763,4.3,completado
 2026-12-10T20:45:53,2026-12-10_20-45-53_cnn,,cnn,224,True,32-64-128-256-512,256,0.35,,15,15,32,0.0005,adamw,0.0001,5,True,42,15,82.35,78.0,0.5972,4.5,completado
+2026-12-14T16:02:23,2026-12-14_16-02-23_efficientnet_b0_pruebaEFI0,pruebaEFI0,efficientnet_b0,224,True,,,0.35,2 bloques,15,15,32,0.0005,adamw,0.0001,5,True,42,11,97.39,96.3,0.1175,4.1,completado
+2026-12-14T16:16:56,2026-12-14_16-16-56_efficientnet_b3_pruebaEFI3,pruebaEFI3,efficientnet_b3,224,True,,,0.35,2 bloques,25,17,75,0.0005,adamw,0.0001,5,True,42,12,98.26,96.73,0.1108,5.3,completado

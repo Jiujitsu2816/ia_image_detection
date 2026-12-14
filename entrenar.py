@@ -34,7 +34,7 @@ conseguida hasta ese momento.
 # ==========================================================================
 
 # --- Experimento
-NOMBRE_EXPERIMENTO = ""           # etiqueta para reconocerlo, p. ej. "dropout_02" ("" = sin etiqueta)
+NOMBRE_EXPERIMENTO = "pruebaEFI3"           # etiqueta para reconocerlo, p. ej. "dropout_02" ("" = sin etiqueta)
 
 # --- Datos
 CARPETA_DATOS = "mi_dataset"      # carpeta con train/ val/ test/
@@ -42,7 +42,7 @@ TAMANO_IMAGEN = 224               # lado en píxeles (cnn: 64-224 · resnet18 y 
 AUMENTO_DATOS = True              # data augmentation en entrenamiento (True / False)
 
 # --- Modelo
-MODELO = "cnn"                    # "cnn" (desde cero) o, con transfer learning, "resnet18",
+MODELO = "efficientnet_b3"                    # "cnn" (desde cero) o, con transfer learning, "resnet18",
                                   # "efficientnet_b0", "efficientnet_b1", "efficientnet_b2" o "efficientnet_b3"
 FILTROS = [32, 64, 128, 256, 512] # solo cnn: filtros de cada bloque conv (añade o quita bloques)
 NEURONAS_DENSA = 256              # solo cnn: neuronas de la capa densa oculta
@@ -52,8 +52,8 @@ BLOQUES_ENTRENABLES_EFFICIENTNET = 2  # solo efficientnet: cuántos bloques fina
                                       # (0 = solo el clasificador nuevo · 9 = toda la red)
 
 # --- Entrenamiento
-EPOCAS = 15
-BATCH = 32                        # imágenes por lote
+EPOCAS = 25
+BATCH = 75                       # imágenes por lote
 LEARNING_RATE = 5e-4
 OPTIMIZADOR = "adamw"              # "adam", "adamw" o "sgd"
 WEIGHT_DECAY = 1e-4               # regularización L2 (0 = desactivada)
