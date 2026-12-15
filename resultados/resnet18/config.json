@@ -1,0 +1,28 @@
+{
+  "modelo": "resnet18",
+  "tam": 160,
+  "clases": [
+    "diente_de_leon",
+    "girasol",
+    "margarita",
+    "rosa",
+    "tulipan"
+  ],
+  "mejor_epoca": 7,
+  "test_acc": 90.68,
+  "test_loss": 0.3387,
+  "minutos": 2.4,
+  "args": {
+    "modelo": "resnet18",
+    "datos": "mi_dataset",
+    "salida": "resultados",
+    "epocas": 10,
+    "lr": 0.001,
+    "batch": 32,
+    "tam": null,
+    "paciencia": 8,
+    "sin_aumento": false,
+    "workers": 2,
+    "seed": 42
+  }
+}
