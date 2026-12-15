@@ -1,0 +1,57 @@
+======================================================================
+EXPERIMENTO: 2026-12-14_16-16-56_efficientnet_b3_pruebaEFI3
+======================================================================
+  NOMBRE_EXPERIMENTO        pruebaEFI3
+  CARPETA_DATOS             mi_dataset
+  TAMANO_IMAGEN             224
+  AUMENTO_DATOS             True
+  MODELO                    efficientnet_b3
+  FILTROS                   [32, 64, 128, 256, 512]
+  NEURONAS_DENSA            256
+  DROPOUT                   0.35
+  CAPAS_ENTRENABLES_RESNET  layer4
+  BLOQUES_ENTRENABLES_EFFICIENTNET2
+  EPOCAS                    25
+  BATCH                     75
+  LEARNING_RATE             0.0005
+  OPTIMIZADOR               adamw
+  WEIGHT_DECAY              0.0001
+  PACIENCIA                 5
+  REDUCIR_LR                True
+  SEMILLA                   42
+  WORKERS                   4
+  CARPETA_RESULTADOS        resultados
+
+Dispositivo: cuda
+Clases (5): ['diente_de_leon', 'girasol', 'margarita', 'rosa', 'tulipan']
+Imágenes -> train: 2157, val: 459, test: 459
+Parámetros entrenables: 3,884,799
+Normalización (ImageNet (modelo preentrenado)): MEAN = [0.485, 0.456, 0.406] · STD = [0.229, 0.224, 0.225]
+
+época | train loss train acc | val loss  val acc | cambio
+----------------------------------------------------------------------
+    1 |     1.1754    65.92% |   0.7217   86.06% |   (inicio)  ★ mejor hasta ahora (guardado)
+    2 |     0.5895    86.46% |   0.3844   91.07% | ▲ MEJORA  +5.01 pts  ★ mejor hasta ahora (guardado)
+    3 |     0.3590    91.10% |   0.2622   93.68% | ▲ MEJORA  +2.61 pts  ★ mejor hasta ahora (guardado)
+    4 |     0.2769    92.26% |   0.1979   95.64% | ▲ MEJORA  +1.96 pts  ★ mejor hasta ahora (guardado)
+    5 |     0.2247    93.42% |   0.1592   96.73% | ▲ MEJORA  +1.09 pts  ★ mejor hasta ahora (guardado)
+    6 |     0.1793    94.81% |   0.1362   96.51% | ▼ EMPEORA -0.22 pts
+    7 |     0.1435    96.24% |   0.1137   97.82% | ▲ MEJORA  +1.31 pts  ★ mejor hasta ahora (guardado)
+    8 |     0.1357    95.69% |   0.1019   97.60% | ▼ EMPEORA -0.22 pts
+    9 |     0.1180    96.85% |   0.0936   98.04% | ▲ MEJORA  +0.44 pts  ★ mejor hasta ahora (guardado)
+   10 |     0.0983    97.13% |   0.0888   98.04% | = IGUAL   +0.00 pts
+   11 |     0.0993    96.85% |   0.0827   97.82% | ▼ EMPEORA -0.22 pts
+   12 |     0.0905    97.22% |   0.0769   98.26% | ▲ MEJORA  +0.44 pts  ★ mejor hasta ahora (guardado)
+   13 |     0.0688    98.33% |   0.0762   98.26% | = IGUAL   +0.00 pts
+   14 |     0.0751    97.77% |   0.0717   97.82% | ▼ EMPEORA -0.44 pts
+   15 |     0.0654    98.05% |   0.0753   97.82% | = IGUAL   +0.00 pts
+   16 |     0.0533    98.66% |   0.0739   97.82% | = IGUAL   +0.00 pts
+   17 |     0.0545    98.84% |   0.0735   98.04% | ▲ MEJORA  +0.22 pts
+
+Parada temprana: 5 épocas seguidas sin mejorar en validación.
+
+Mejor época: 12 con 98.26% de accuracy en validación
+
+TEST -> loss 0.1108 · accuracy 96.73%   (5.3 min)
+
+Resultados guardados en: C:\Users\Usuario\PycharmProjects\ia_image_detection\resultados\2026-12-14_16-16-56_efficientnet_b3_pruebaEFI3

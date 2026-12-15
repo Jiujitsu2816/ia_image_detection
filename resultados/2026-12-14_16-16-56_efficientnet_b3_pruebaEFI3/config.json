@@ -1,0 +1,60 @@
+{
+  "carpeta": "2026-12-14_16-16-56_efficientnet_b3_pruebaEFI3",
+  "fecha": "2026-12-14T16:16:56",
+  "dispositivo": "cuda",
+  "clases": [
+    "diente_de_leon",
+    "girasol",
+    "margarita",
+    "rosa",
+    "tulipan"
+  ],
+  "estado": "completado",
+  "config": {
+    "NOMBRE_EXPERIMENTO": "pruebaEFI3",
+    "CARPETA_DATOS": "mi_dataset",
+    "TAMANO_IMAGEN": 224,
+    "AUMENTO_DATOS": true,
+    "MODELO": "efficientnet_b3",
+    "FILTROS": [
+      32,
+      64,
+      128,
+      256,
+      512
+    ],
+    "NEURONAS_DENSA": 256,
+    "DROPOUT": 0.35,
+    "CAPAS_ENTRENABLES_RESNET": "layer4",
+    "BLOQUES_ENTRENABLES_EFFICIENTNET": 2,
+    "EPOCAS": 25,
+    "BATCH": 75,
+    "LEARNING_RATE": 0.0005,
+    "OPTIMIZADOR": "adamw",
+    "WEIGHT_DECAY": 0.0001,
+    "PACIENCIA": 5,
+    "REDUCIR_LR": true,
+    "SEMILLA": 42,
+    "WORKERS": 4,
+    "CARPETA_RESULTADOS": "resultados"
+  },
+  "normalizacion": {
+    "MEAN": [
+      0.485,
+      0.456,
+      0.406
+    ],
+    "STD": [
+      0.229,
+      0.224,
+      0.225
+    ]
+  },
+  "epocas_hechas": 17,
+  "mejor_epoca": 12,
+  "mejor_val_acc": 98.26,
+  "test_acc": 96.73,
+  "test_loss": 0.1108,
+  "minutos": 5.3,
+  "parametros_entrenables": 3884799
+}
