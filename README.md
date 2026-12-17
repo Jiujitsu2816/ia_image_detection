@@ -16,6 +16,7 @@ Sigue el enfoque de las sesiones de clase: preparación de imágenes y `ImageFol
 | `correcciones_dataset.csv` | Lista de imágenes eliminadas o cambiadas de clase, con el motivo |
 | `revisar_dataset.py` | Genera hojas de miniaturas numeradas para buscar imágenes mal etiquetadas |
 | `analizar_dataset.py` | Busca imágenes duplicadas (idénticas), dañadas o demasiado pequeñas |
+| `informe_proyecto.pdf` | Informe: ruta seguida, comparación de experimentos y análisis del mejor entrenamiento (EfficientNet-B3, 96,7 %) |
 | `resultados/` | Una subcarpeta por experimento + `experimentos.csv` y `comparativa.png` |
 
 ## La base de datos
